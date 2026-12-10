@@ -321,6 +321,10 @@ jobs:
           ]
           for old, new in catches:
               server = server.replace(old, new)
+          server = server.replace(
+              "console.log(`Pookalories API läuft auf Port ${port} (${aiClient ? `${aiProvider}/${aiModel}` : 'KI nicht konfiguriert'})`);",
+              "console.log(`Pookalories API läuft auf Port ${port} (Google Gemini pro Nutzer)`);"
+          )
           server_path.write_text(server)
 
           # Update the settings label and link users directly to Google's key page.
