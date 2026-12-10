@@ -340,7 +340,7 @@ jobs:
             }
             return result;
           }
-          function mergePayload(local:ExportPayload, remote:SyncPayload, base:ExportPayload):SyncPayload {
+          function mergePayload(local:ExportPayload, remote:SyncPayload, base:ExportPayload, preferRemoteSettings=false):SyncPayload {
             const tombstones:Record<string,string>={...(remote._sync?.tombstones??{})};
             const localMeta=(local as SyncPayload)._sync?.tombstones??{};
             for(const [key,value] of Object.entries(localMeta)) {
@@ -348,8 +348,8 @@ jobs:
             }
             const merged:SyncPayload={
               schemaVersion:2, exportedAt:new Date().toISOString(),
-              profile:stamp(local.profile)>=stamp(remote.profile)?local.profile:remote.profile,
-              preferences:local.preferences??remote.preferences,
+              profile:preferRemoteSettings?(remote.profile??local.profile):(stamp(local.profile)>=stamp(remote.profile)?local.profile:remote.profile),
+              preferences:preferRemoteSettings?(remote.preferences??local.preferences):(local.preferences??remote.preferences),
               diaryEntries:mergeCollection('diaryEntries',local.diaryEntries??[],remote.diaryEntries??[],base.diaryEntries??[],tombstones),
               waterEntries:mergeCollection('waterEntries',local.waterEntries??[],remote.waterEntries??[],base.waterEntries??[],tombstones),
               weightEntries:mergeCollection('weightEntries',local.weightEntries??[],remote.weightEntries??[],base.weightEntries??[],tombstones),
@@ -359,12 +359,12 @@ jobs:
             };
             return merged;
           }
-          async function persistWithRetry(userId:string, local:ExportPayload, base:ExportPayload) {
+          async function persistWithRetry(userId:string, local:ExportPayload, base:ExportPayload, preferRemoteSettings=false) {
             for(let attempt=0;attempt<6;attempt++) {
               const {data:row,error}=await supabase.from('user_data').select('payload,updated_at').eq('user_id',userId).maybeSingle();
               if(error) throw error;
               const remote=(row?.payload??local) as SyncPayload;
-              const merged=mergePayload(local,remote,base);
+              const merged=mergePayload(local,remote,base,preferRemoteSettings);
               const now=new Date().toISOString();
               if(!row) {
                 const {error:insertError}=await supabase.from('user_data').insert({user_id:userId,payload:merged,schema_version:2,updated_at:now});
@@ -397,6 +397,7 @@ jobs:
               const previous=localStorage.getItem(OWNER_KEY);
               let local:ExportPayload;
               let base:ExportPayload;
+              let preferRemoteSettings=false;
               if(previous===userId) {
                 local=await exportAllData();
                 try { base=JSON.parse(localStorage.getItem(BASE_KEY+userId)??'null')??local; } catch { base=local; }
@@ -405,12 +406,13 @@ jobs:
                 if(previous && previous!=='__guest__') await db.accountSnapshots.put({userId:previous,payload:current});
                 else if(!previous) await db.accountSnapshots.put({userId:'__guest__',payload:current});
                 const accountCopy=await db.accountSnapshots.get(userId);
+                preferRemoteSettings=!accountCopy;
                 local=accountCopy?.payload??current;
                 try { base=JSON.parse(localStorage.getItem(BASE_KEY+userId)??'null')??local; } catch { base=local; }
                 localStorage.setItem(OWNER_KEY,userId);
                 await importAllData(local);
               }
-              await persistWithRetry(userId,local,base);
+              await persistWithRetry(userId,local,base,preferRemoteSettings);
             })().finally(()=>{running=null;});
             return running;
           }
