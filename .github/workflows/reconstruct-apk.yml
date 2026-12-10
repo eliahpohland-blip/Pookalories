@@ -188,13 +188,13 @@ jobs:
           s=s.replace('<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>', '<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>')
           # Keep the auth component mounted at the app shell level so an OAuth
           # callback is handled even when the app returns to the dashboard.
-          authAnchor = "      </header>\\n      {page === 'dashboard'"
-          authMount = "      </header>\\n      <div className={page === 'settings' ? 'auth-panel-visible' : 'auth-panel-hidden'}><AuthPanel/></div>\\n      {page === 'dashboard'"
+          authAnchor = "      </header>\n      {page === 'dashboard'"
+          authMount = "      </header>\n      <div className={page === 'settings' ? 'auth-panel-visible' : 'auth-panel-hidden'}><AuthPanel/></div>\n      {page === 'dashboard'"
           if s.count(authAnchor) != 1:
               raise SystemExit('Could not locate global auth mount point in App.tsx')
           s = s.replace(authAnchor, authMount, 1)
           styles_path = Path('src/styles.css')
-          styles_path.write_text(styles_path.read_text() + "\\n.auth-panel-hidden{display:none!important}.auth-panel-visible{width:100%;max-width:980px;margin:0 auto 16px;padding:0 20px}\\n")
+          styles_path.write_text(styles_path.read_text() + "\n.auth-panel-hidden{display:none!important}.auth-panel-visible{width:100%;max-width:980px;margin:0 auto 16px;padding:0 20px}\n")
           start=s.index('const today = () => {')
           end=s.index('\n};', start)+3
           s=s[:start]+"""const today = () => {
