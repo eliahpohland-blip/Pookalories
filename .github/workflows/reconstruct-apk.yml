@@ -158,7 +158,8 @@ jobs:
             return () => window.removeEventListener('pookalories:data-imported', reloadAfterCloudImport);
           }, []);
           """
-          if reloadBlock.strip() not in s: s=s.replace(anchor,anchor+"\n          s=s.replace(anchor, anchor+"\n"+reloadBlock+"\n          block="""  useEffect(() => {
+          if reloadBlock.strip() not in s: s=s.replace(anchor, anchor+"\\n"+reloadBlock+"\\n"+anchor)
+          block="""  useEffect(() => {
             let previousDate = today();
             const checkDate = () => {
               const currentDate = today();
