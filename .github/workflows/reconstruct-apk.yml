@@ -55,6 +55,7 @@ jobs:
           import { supabase } from '../lib/supabase';
           import { syncPookalories } from '../lib/cloudSync';
           import { App } from '@capacitor/app';
+          import { Capacitor } from '@capacitor/core';
           export default function AuthPanel() {
             const [user, setUser] = useState<User | null>(null);
             const [mode, setMode] = useState<'login'|'signup'|'reset'>('login');
@@ -117,7 +118,8 @@ jobs:
             }
             async function google() {
               setBusy(true); setMessage('');
-              const {error} = await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:'pookalories://auth/callback'}});
+              const redirectTo = Capacitor.isNativePlatform() ? 'pookalories://auth/callback' : window.location.href.split('#')[0];
+              const {error} = await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo}});
               if (error) { setMessage(error.message); setBusy(false); }
             }
             async function logout() {
