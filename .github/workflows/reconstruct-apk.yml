@@ -5,10 +5,8 @@ on:
   push:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
   actions: write
-  pages: write
-  id-token: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -332,20 +330,15 @@ jobs:
       - name: Build debug APK
         working-directory: pookalories-app/android
         run: ./gradlew assembleDebug
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Build browser version
         working-directory: pookalories-app
         run: npm run build -- --base=/Pookalories/
-      - name: Upload browser version
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: pookalories-app/dist
       - name: Publish browser version
-        id: deployment
-        uses: actions/deploy-pages@v4
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: pookalories-app/dist
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
