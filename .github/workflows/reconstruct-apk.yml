@@ -289,17 +289,22 @@ jobs:
 
           function mergeCollection(collection:Collection, local:any[], remote:any[], base:any[], tombstones:Record<string,string>) {
             const l=mapItems(collection,local), r=mapItems(collection,remote), b=mapItems(collection,base);
-            for (const [key] of b) {
-              if (!l.has(key) && !r.has(key) && !tombstones[key]) tombstones[key]=new Date().toISOString();
-              if (!l.has(key) && r.has(key) && !tombstones[key]) tombstones[key]=new Date().toISOString();
-            }
             const result:any[]=[];
-            const keys=new Set([...l.keys(),...r.keys()]);
+            const keys=new Set([...l.keys(),...r.keys(),...b.keys()]);
+            const same=(x:any,y:any)=>JSON.stringify(x)===JSON.stringify(y);
             for (const key of keys) {
-              const left=l.get(key), right=r.get(key), deletedAt=Date.parse(tombstones[key]??'');
+              const left=l.get(key), right=r.get(key), original=b.get(key);
+              if(original && !left && right && same(right,original) && !tombstones[key]) {
+                tombstones[key]=new Date().toISOString();
+              }
+              if(original && !right && left && same(left,original) && !tombstones[key]) {
+                tombstones[key]=new Date().toISOString();
+              }
+              if(original && !left && !right && !tombstones[key]) {
+                tombstones[key]=new Date().toISOString();
+              }
+              const deletedAt=Date.parse(tombstones[key]??'');
               if (!left && !right) continue;
-              const original=b.get(key);
-              const same=(x:any,y:any)=>JSON.stringify(x)===JSON.stringify(y);
               let winner:any;
               if(!left) winner=right;
               else if(!right) winner=left;
