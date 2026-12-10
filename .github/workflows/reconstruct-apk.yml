@@ -285,7 +285,7 @@ jobs:
               '  if (!personalKey || personalKey.length > 200 || !/^AIza[A-Za-z0-9_-]{20,}$/.test(personalKey)) return null;',
               "  return new OpenAI({ apiKey: personalKey, baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', timeout: 30000, maxRetries: 1 });",
               '}',
-              "const personalAiModel = 'gemini-3.5-flash-lite';",
+              "const personalAiModel = 'gemini-3.1-flash-lite';",
               '',
               'function getAiFailure(error, fallback) {',
               '  const status = Number(error?.status || error?.response?.status || 0);',
