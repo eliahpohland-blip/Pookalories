@@ -341,6 +341,13 @@ jobs:
             return result;
           }
           function mergePayload(local:ExportPayload, remote:SyncPayload, base:ExportPayload, preferRemoteSettings=false):SyncPayload {
+            const same=(a:any,b:any)=>JSON.stringify(a)===JSON.stringify(b);
+            const mergeSetting=(left:any,right:any,original:any)=>{
+              if(same(left,original) && !same(right,original)) return right;
+              if(same(right,original) && !same(left,original)) return left;
+              if(same(left,right)) return left;
+              return stamp(left)>=stamp(right)?left:right;
+            };
             const tombstones:Record<string,string>={...(remote._sync?.tombstones??{})};
             const localMeta=(local as SyncPayload)._sync?.tombstones??{};
             for(const [key,value] of Object.entries(localMeta)) {
@@ -348,8 +355,8 @@ jobs:
             }
             const merged:SyncPayload={
               schemaVersion:2, exportedAt:new Date().toISOString(),
-              profile:preferRemoteSettings?(remote.profile??local.profile):(stamp(local.profile)>=stamp(remote.profile)?local.profile:remote.profile),
-              preferences:preferRemoteSettings?(remote.preferences??local.preferences):(local.preferences??remote.preferences),
+              profile:preferRemoteSettings?(remote.profile??local.profile):mergeSetting(local.profile,remote.profile,base.profile),
+              preferences:preferRemoteSettings?(remote.preferences??local.preferences):mergeSetting(local.preferences,remote.preferences,base.preferences),
               diaryEntries:mergeCollection('diaryEntries',local.diaryEntries??[],remote.diaryEntries??[],base.diaryEntries??[],tombstones),
               waterEntries:mergeCollection('waterEntries',local.waterEntries??[],remote.waterEntries??[],base.waterEntries??[],tombstones),
               weightEntries:mergeCollection('weightEntries',local.weightEntries??[],remote.weightEntries??[],base.weightEntries??[],tombstones),
