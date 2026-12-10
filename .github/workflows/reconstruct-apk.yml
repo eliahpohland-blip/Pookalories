@@ -474,6 +474,9 @@ jobs:
                           updated.append('        value: https://eliahpohland-blip.github.io')
               render_path.write_text(nl.join(updated) + nl)
           PY
+      - name: Validate backend syntax
+        working-directory: pookalories-app
+        run: node --check server/index.js
       - name: Publish Render deployment source
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
