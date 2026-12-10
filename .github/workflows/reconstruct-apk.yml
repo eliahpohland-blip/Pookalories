@@ -261,44 +261,21 @@ jobs:
           cd pookalories-app
           python3 - <<'PY'
           from pathlib import Path
-          p=Path('src/db.ts')
+          import re
+          p=Path('src/components/AuthPanel.tsx')
           s=p.read_text()
-          s=s.replace("Profile, WaterEntry, WeightEntry }", "Profile, WaterEntry, WeightEntry, ExportPayload }")
-          s=s.replace("  chatMessages!: EntityTable<ChatMessage, 'id'>;", "  chatMessages!: EntityTable<ChatMessage, 'id'>;\n  accountSnapshots!: EntityTable<{ userId: string; payload: ExportPayload }, 'userId'>;")
-          anchor="""    this.version(2).stores({
-            profile: 'id',
-            preferences: 'id',
-            foods: '++id, name, barcode, sourceId, source, isFavorite',
-            diaryEntries: 'id, date, meal, createdAt',
-            waterEntries: 'id, date, createdAt',
-            weightEntries: 'id, date, createdAt',
-            chatMessages: 'id, role, createdAt',
-          });"""
-          if anchor not in s:
-            anchor="""    this.version(2).stores({
-              profile: 'id',
-              preferences: 'id',
-              foods: '++id, name, barcode, sourceId, source, isFavorite',
-              diaryEntries: 'id, date, meal, createdAt',
-              waterEntries: 'id, date, createdAt',
-              weightEntries: 'id, date, createdAt',
-              chatMessages: 'id, role, createdAt',
-            });"""
-          # Insert v3 immediately after the v2 stores declaration.
-          pos=s.index("    this.version(2).stores({")
-          close=s.index("    });",pos)+7
-          v3="""
-            this.version(3).stores({
-              profile: 'id',
-              preferences: 'id',
-              foods: '++id, name, barcode, sourceId, source, isFavorite',
-              diaryEntries: 'id, date, meal, createdAt',
-              waterEntries: 'id, date, createdAt',
-              weightEntries: 'id, date, createdAt',
-              chatMessages: 'id, role, createdAt',
-              accountSnapshots: 'userId',
-            });"""
-          if "this.version(3).stores" not in s: s=s[:close]+v3+s[close:]
+          s=s.replace("import { syncPookalories } from '../lib/cloudSync';", "import { activatePookaloriesAccount, deactivateCurrentPookaloriesAccount } from '../lib/cloudSync';")
+          pattern=r"const \{data:\{subscription\}\} = supabase\.auth\.onAuthStateChange\(\(_event, session\) => .*?\);"
+          repl="""const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
+                setUser(session?.user ?? null);
+                window.setTimeout(() => {
+                  const task = session?.user ? activatePookaloriesAccount(session.user.id) : deactivateCurrentPookaloriesAccount();
+                  void task.catch((err: unknown) => { console.error('Pookalories-Sync:',err); setMessage('Synchronisierung fehlgeschlagen: '+(err instanceof Error?err.message:'Unbekannter Fehler')); });
+                }, 0);
+              });"""
+          s,n=re.subn(pattern,lambda _:repl,s,count=1,flags=re.S)
+          if n!=1: raise SystemExit('Auth state callback pattern not found')
+          s=s.replace("return syncPookalories();", "return activatePookaloriesAccount(data.session.user.id);")
           p.write_text(s)
           PY
           cat > src/lib/cloudSync.ts <<'EOF'
