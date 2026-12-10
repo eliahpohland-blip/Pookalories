@@ -1,0 +1,62 @@
+name: Reconstruct and build Pookalories APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'payload/**'
+      - '.github/workflows/reconstruct-apk.yml'
+permissions:
+  contents: read
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Reconstruct compressed project archive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd
+          cat payload/part-*.txt > /tmp/pookalories.tar.zst.b64
+          base64 --decode /tmp/pookalories.tar.zst.b64 > /tmp/pookalories.tar.zst
+          mkdir /tmp/pookalories
+          zstd -d -c /tmp/pookalories.tar.zst | tar -xf - -C /tmp/pookalories
+          test -f /tmp/pookalories/pookalories-app/package.json
+          cp -a /tmp/pookalories/pookalories-app ./pookalories-app
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pookalories-app/package.json
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install npm dependencies
+        working-directory: pookalories-app
+        run: npm install --no-audit --no-fund
+      - name: Run meal parser tests
+        working-directory: pookalories-app
+        run: npm run test:meal-parser
+      - name: Build web app
+        working-directory: pookalories-app
+        run: npm run build
+      - name: Generate Android project
+        working-directory: pookalories-app
+        run: npx cap add android
+      - name: Sync Capacitor
+        working-directory: pookalories-app
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: pookalories-app/android
+        run: ./gradlew assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pookalories-Android-APK
+          path: pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
