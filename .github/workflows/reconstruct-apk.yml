@@ -28,6 +28,8 @@ jobs:
           sed -i "s/EntityTable<WaterEntry, string>/EntityTable<WaterEntry, 'id'>/" pookalories-app/src/db.ts
           sed -i "s/EntityTable<WeightEntry, string>/EntityTable<WeightEntry, 'id'>/" pookalories-app/src/db.ts
           sed -i "s/EntityTable<ChatMessage, string>/EntityTable<ChatMessage, 'id'>/" pookalories-app/src/db.ts
+          # Dexie transaction overload accepts a table array for this seven-table transaction.
+          sed -i "s/await db.transaction('rw', db.profile, db.preferences, db.foods, db.diaryEntries, db.waterEntries, db.weightEntries, db.chatMessages, async () => {/await db.transaction('rw', [db.profile, db.preferences, db.foods, db.diaryEntries, db.waterEntries, db.weightEntries, db.chatMessages], async () => {/" pookalories-app/src/db.ts
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
