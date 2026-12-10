@@ -263,92 +263,136 @@ jobs:
           import { db, exportAllData, importAllData, initializeDatabase } from '../db';
           import type { ExportPayload, FoodProduct } from '../types';
 
-          let running = false;
+          type Collection = 'diaryEntries'|'waterEntries'|'weightEntries'|'chatMessages'|'savedFoods';
+          type SyncMeta = { tombstones: Record<string,string> };
+          type SyncPayload = ExportPayload & { _sync?: SyncMeta };
           const OWNER_KEY = 'pookalories_active_account';
-          const byId = <T extends {id:string}>(local:T[], cloud:T[]) => {
-            const map = new Map<string,T>();
-            [...local,...cloud].forEach(item => map.set(item.id,item));
-            return [...map.values()];
+          const BASE_KEY = 'pookalories_sync_base:';
+          let running: Promise<void> | null = null;
+
+          const identity = (collection:Collection, item:any):string => {
+            if (collection === 'savedFoods') {
+              const food = item as FoodProduct;
+              const key = food.sourceId ? 'src:'+food.sourceId : food.barcode ? 'barcode:'+food.barcode :
+                food.source+':'+food.name.trim().toLocaleLowerCase('de-DE')+':'+(food.brand??'').trim().toLocaleLowerCase('de-DE');
+              return collection+':'+key;
+            }
+            return collection+':'+String(item.id);
           };
-          function mergeFoods(local:FoodProduct[], cloud:FoodProduct[]) {
-            const map = new Map<string,FoodProduct>();
-            [...local,...cloud].forEach(food => {
-              const key = food.sourceId ? 'src:'+food.sourceId : food.barcode ? 'bar:'+food.barcode : food.source+':'+food.name.toLocaleLowerCase('de-DE')+':'+(food.brand??'');
-              const old = map.get(key);
-              if (!old || (food.updatedAt??'') >= (old.updatedAt??'')) map.set(key,food);
-            });
-            return [...map.values()];
+          const stamp = (item:any):number => {
+            const value = item?.updatedAt ?? item?.createdAt ?? '';
+            const parsed = Date.parse(value);
+            return Number.isFinite(parsed) ? parsed : 0;
+          };
+          const mapItems = (collection:Collection, items:any[]) =>
+            new Map(items.map(item => [identity(collection,item),item] as const));
+
+          function mergeCollection(collection:Collection, local:any[], remote:any[], base:any[], tombstones:Record<string,string>) {
+            const l=mapItems(collection,local), r=mapItems(collection,remote), b=mapItems(collection,base);
+            for (const [key] of b) {
+              if (!l.has(key) && !r.has(key) && !tombstones[key]) tombstones[key]=new Date().toISOString();
+              if (!l.has(key) && r.has(key) && !tombstones[key]) tombstones[key]=new Date().toISOString();
+            }
+            const result:any[]=[];
+            const keys=new Set([...l.keys(),...r.keys()]);
+            for (const key of keys) {
+              const left=l.get(key), right=r.get(key), deletedAt=Date.parse(tombstones[key]??'');
+              if (!left && !right) continue;
+              const winner=!left ? right : !right ? left : stamp(left)>stamp(right) ? left : right;
+              if (Number.isFinite(deletedAt) && deletedAt>0 && deletedAt>=stamp(winner)) continue;
+              result.push(winner);
+            }
+            return result;
           }
-          async function saveSnapshot(userId:string) {
-            await db.accountSnapshots.put({userId,payload:await exportAllData()});
-          }
-          async function writeCloud(userId:string,payload:ExportPayload) {
-            const {error}=await supabase.from('user_data').upsert({user_id:userId,payload,schema_version:2,updated_at:new Date().toISOString()},{onConflict:'user_id'});
-            if(error) throw error;
-          }
-          async function mergeAndPersist(userId:string,local:ExportPayload,remote:ExportPayload) {
-            const merged:ExportPayload={
-              schemaVersion:2,exportedAt:new Date().toISOString(),
-              profile:(remote.profile?.updatedAt??'')>(local.profile?.updatedAt??'')?remote.profile:local.profile,
+          function mergePayload(local:ExportPayload, remote:SyncPayload, base:ExportPayload):SyncPayload {
+            const tombstones:Record<string,string>={...(remote._sync?.tombstones??{})};
+            const localMeta=(local as SyncPayload)._sync?.tombstones??{};
+            for(const [key,value] of Object.entries(localMeta)) {
+              if(!tombstones[key] || Date.parse(value)>Date.parse(tombstones[key])) tombstones[key]=value;
+            }
+            const merged:SyncPayload={
+              schemaVersion:2, exportedAt:new Date().toISOString(),
+              profile:stamp(local.profile)>=stamp(remote.profile)?local.profile:remote.profile,
               preferences:local.preferences??remote.preferences,
-              diaryEntries:byId(local.diaryEntries??[],remote.diaryEntries??[]),
-              waterEntries:byId(local.waterEntries??[],remote.waterEntries??[]),
-              weightEntries:byId(local.weightEntries??[],remote.weightEntries??[]),
-              chatMessages:byId(local.chatMessages??[],remote.chatMessages??[]),
-              savedFoods:mergeFoods(local.savedFoods??[],remote.savedFoods??[]),
+              diaryEntries:mergeCollection('diaryEntries',local.diaryEntries??[],remote.diaryEntries??[],base.diaryEntries??[],tombstones),
+              waterEntries:mergeCollection('waterEntries',local.waterEntries??[],remote.waterEntries??[],base.waterEntries??[],tombstones),
+              weightEntries:mergeCollection('weightEntries',local.weightEntries??[],remote.weightEntries??[],base.weightEntries??[],tombstones),
+              chatMessages:mergeCollection('chatMessages',local.chatMessages??[],remote.chatMessages??[],base.chatMessages??[],tombstones),
+              savedFoods:mergeCollection('savedFoods',local.savedFoods??[],remote.savedFoods??[],base.savedFoods??[],tombstones),
+              _sync:{tombstones},
             };
-            await importAllData(merged);
-            await writeCloud(userId,merged);
+            return merged;
           }
-          export async function activatePookaloriesAccount(userId:string) {
-            if(running) return;
-            running=true;
-            try {
-              const previous=localStorage.getItem(OWNER_KEY);
-              if(previous===userId) {
-                const local=await exportAllData();
-                const {data:cloud,error}=await supabase.from('user_data').select('payload').eq('user_id',userId).maybeSingle();
-                if(error) throw error;
-                if(cloud) await mergeAndPersist(userId,local,cloud.payload as ExportPayload);
-                else await writeCloud(userId,local);
+          async function persistWithRetry(userId:string, local:ExportPayload, base:ExportPayload) {
+            for(let attempt=0;attempt<6;attempt++) {
+              const {data:row,error}=await supabase.from('user_data').select('payload,updated_at').eq('user_id',userId).maybeSingle();
+              if(error) throw error;
+              const remote=(row?.payload??local) as SyncPayload;
+              const merged=mergePayload(local,remote,base);
+              const now=new Date().toISOString();
+              if(!row) {
+                const {error:insertError}=await supabase.from('user_data').insert({user_id:userId,payload:merged,schema_version:2,updated_at:now});
+                if(!insertError) {
+                  await importAllData(merged);
+                  localStorage.setItem(BASE_KEY+userId,JSON.stringify(merged));
+                  return;
+                }
+                if(attempt===5) throw insertError;
+                continue;
+              }
+              const {data:updated,error:updateError}=await supabase.from('user_data')
+                .update({payload:merged,schema_version:2,updated_at:now})
+                .eq('user_id',userId).eq('updated_at',row.updated_at).select('user_id').maybeSingle();
+              if(updateError) throw updateError;
+              if(updated) {
+                await importAllData(merged);
+                localStorage.setItem(BASE_KEY+userId,JSON.stringify(merged));
                 return;
               }
-              const current=await exportAllData();
-              if(previous && previous!=='__guest__') await db.accountSnapshots.put({userId:previous,payload:current});
-              else if(!previous) await db.accountSnapshots.put({userId:'__guest__',payload:current});
-              const accountCopy=await db.accountSnapshots.get(userId);
-              localStorage.setItem(OWNER_KEY,userId);
-              const localForThisAccount=accountCopy?.payload;
-              const {data:cloud,error}=await supabase.from('user_data').select('payload').eq('user_id',userId).maybeSingle();
-              if(error) throw error;
-              if(cloud) {
-                if(localForThisAccount) await mergeAndPersist(userId,localForThisAccount,cloud.payload as ExportPayload);
-                else await importAllData(cloud.payload);
+            }
+            throw new Error('Die Cloud-Daten wurden gleichzeitig geändert. Bitte Verbindung prüfen und erneut synchronisieren.');
+          }
+          async function snapshot(userId:string) {
+            await db.accountSnapshots.put({userId,payload:await exportAllData()});
+          }
+          export async function activatePookaloriesAccount(userId:string) {
+            if(running) return running;
+            running=(async()=>{
+              const previous=localStorage.getItem(OWNER_KEY);
+              let local:ExportPayload;
+              let base:ExportPayload;
+              if(previous===userId) {
+                local=await exportAllData();
+                try { base=JSON.parse(localStorage.getItem(BASE_KEY+userId)??'null')??local; } catch { base=local; }
               } else {
-                const initial=localForThisAccount??current;
-                if(localForThisAccount) await importAllData(initial);
-                await writeCloud(userId,initial);
+                const current=await exportAllData();
+                if(previous && previous!=='__guest__') await db.accountSnapshots.put({userId:previous,payload:current});
+                else if(!previous) await db.accountSnapshots.put({userId:'__guest__',payload:current});
+                const accountCopy=await db.accountSnapshots.get(userId);
+                local=accountCopy?.payload??current;
+                try { base=JSON.parse(localStorage.getItem(BASE_KEY+userId)??'null')??local; } catch { base=local; }
+                localStorage.setItem(OWNER_KEY,userId);
+                await importAllData(local);
               }
-            } finally { running=false; }
+              await persistWithRetry(userId,local,base);
+            })().finally(()=>{running=null;});
+            return running;
           }
           export async function deactivateCurrentPookaloriesAccount() {
-            if(running) return;
+            if(running) await running;
             const userId=localStorage.getItem(OWNER_KEY);
             if(!userId || userId==='__guest__') return;
-            running=true;
-            try {
-              await saveSnapshot(userId);
-              localStorage.setItem(OWNER_KEY,'__guest__');
-              const guest=await db.accountSnapshots.get('__guest__');
-              if(guest) await importAllData(guest.payload);
-              else {
-                await db.transaction('rw',[db.profile,db.preferences,db.foods,db.diaryEntries,db.waterEntries,db.weightEntries,db.chatMessages],async()=>{
-                  await db.profile.clear(); await db.preferences.clear(); await db.foods.clear();
-                  await db.diaryEntries.clear(); await db.waterEntries.clear(); await db.weightEntries.clear(); await db.chatMessages.clear();
-                });
-                await initializeDatabase();
-              }
-            } finally { running=false; }
+            await snapshot(userId);
+            localStorage.setItem(OWNER_KEY,'__guest__');
+            const guest=await db.accountSnapshots.get('__guest__');
+            if(guest) await importAllData(guest.payload);
+            else {
+              await db.transaction('rw',[db.profile,db.preferences,db.foods,db.diaryEntries,db.waterEntries,db.weightEntries,db.chatMessages],async()=>{
+                await db.profile.clear(); await db.preferences.clear(); await db.foods.clear();
+                await db.diaryEntries.clear(); await db.waterEntries.clear(); await db.weightEntries.clear(); await db.chatMessages.clear();
+              });
+              await initializeDatabase();
+            }
           }
           export async function syncPookalories() {
             const {data:{user}}=await supabase.auth.getUser();
