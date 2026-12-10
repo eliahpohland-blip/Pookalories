@@ -30,6 +30,118 @@ jobs:
           sed -i "s/EntityTable<ChatMessage, string>/EntityTable<ChatMessage, 'id'>/" pookalories-app/src/db.ts
           # Dexie transaction overload accepts a table array for this seven-table transaction.
           sed -i "s/await db.transaction('rw', db.profile, db.preferences, db.foods, db.diaryEntries, db.waterEntries, db.weightEntries, db.chatMessages, async () => {/await db.transaction('rw', [db.profile, db.preferences, db.foods, db.diaryEntries, db.waterEntries, db.weightEntries, db.chatMessages], async () => {/" pookalories-app/src/db.ts
+      - name: Add daily reset and Supabase account support
+        run: |
+          cd pookalories-app
+          npm pkg set 'dependencies.@supabase/supabase-js=^2.49.1'
+          mkdir -p src/lib src/components
+          cat > src/lib/supabase.ts <<'EOF'
+          import { createClient } from '@supabase/supabase-js';
+          // Publishable key is intended for client-side use. Never put a secret key here.
+          export const supabase = createClient(
+            'https://yqpkqlomjrxwchewofzt.supabase.co',
+            'sb_publishable_UxywUClrA8DSRC9-Dalkfg_5VmyQyj_',
+            { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
+          );
+          EOF
+          cat > src/components/AuthPanel.tsx <<'EOF'
+          import { useEffect, useState, type FormEvent } from 'react';
+          import type { User } from '@supabase/supabase-js';
+          import { supabase } from '../lib/supabase';
+          export default function AuthPanel() {
+            const [user, setUser] = useState<User | null>(null);
+            const [mode, setMode] = useState<'login'|'signup'|'reset'>('login');
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [busy, setBusy] = useState(false);
+            const [message, setMessage] = useState('');
+            useEffect(() => {
+              let active = true;
+              void supabase.auth.getUser().then(({data}) => { if (active) setUser(data.user); });
+              const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+              return () => { active = false; subscription.unsubscribe(); };
+            }, []);
+            async function submit(e: FormEvent) {
+              e.preventDefault(); setBusy(true); setMessage('');
+              try {
+                if (mode === 'signup') {
+                  const {data,error} = await supabase.auth.signUp({email:email.trim(),password});
+                  if (error) throw error;
+                  setUser(data.user);
+                  setMessage(data.session ? 'Konto erstellt und angemeldet.' : 'Bitte bestätige deine E-Mail-Adresse über den Link in deinem Postfach.');
+                } else if (mode === 'reset') {
+                  const {error} = await supabase.auth.resetPasswordForEmail(email.trim(), {redirectTo:window.location.origin});
+                  if (error) throw error;
+                  setMessage('Wir haben dir einen Link zum Zurücksetzen des Passworts geschickt.');
+                } else {
+                  const {data,error} = await supabase.auth.signInWithPassword({email:email.trim(),password});
+                  if (error) throw error;
+                  setUser(data.user); setMessage('Du bist angemeldet.');
+                }
+              } catch (err) { setMessage(err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.'); }
+              finally { setBusy(false); }
+            }
+            async function google() {
+              setBusy(true); setMessage('');
+              const {error} = await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin}});
+              if (error) { setMessage(error.message); setBusy(false); }
+            }
+            async function logout() {
+              const {error} = await supabase.auth.signOut();
+              if (error) setMessage(error.message); else { setUser(null); setMessage('Du wurdest abgemeldet.'); }
+            }
+            return <section className="card auth-card">
+              <div className="card-header"><h2>Dein Pookalories-Konto</h2><span>{user?'ANGEMELDET':'CLOUD-KONTO'}</span></div>
+              {user ? <><p className="settings-copy">Angemeldet als <b>{user.email}</b>.</p><button className="secondary-button" onClick={()=>void logout()}>Abmelden</button></> : <>
+                <p className="settings-copy">Erstelle ein Konto oder melde dich an. Deine bisherigen lokalen Daten bleiben vorerst auf diesem Gerät.</p>
+                <div className="auth-tabs"><button className={mode==='login'?'active':''} onClick={()=>{setMode('login');setMessage('');}}>Anmelden</button><button className={mode==='signup'?'active':''} onClick={()=>{setMode('signup');setMessage('');}}>Konto erstellen</button></div>
+                <form className="auth-form" onSubmit={submit}>
+                  <label className="number-setting"><span>E-Mail-Adresse</span><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@beispiel.de"/></label>
+                  {mode!=='reset' && <label className="number-setting"><span>Passwort</span><input type="password" minLength={8} required autoComplete={mode==='signup'?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Mindestens 8 Zeichen"/></label>}
+                  <button className="primary-button" disabled={busy}>{busy?'Bitte warten …':mode==='signup'?'Konto erstellen':mode==='reset'?'Reset-Link senden':'Mit E-Mail anmelden'}</button>
+                </form>
+                <div className="auth-links"><button onClick={()=>{setMode(mode==='reset'?'login':'reset');setMessage('');}}>{mode==='reset'?'Zurück zur Anmeldung':'Passwort vergessen?'}</button></div>
+                <div className="auth-divider"><span>ODER</span></div>
+                <button className="secondary-button google-auth" disabled={busy} onClick={()=>void google()}><b>G</b> Mit Google fortfahren</button>
+              </>}
+              {message && <p className="auth-message" role="status">{message}</p>}
+            </section>;
+          }
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/App.tsx')
+          s=p.read_text()
+          s=s.replace("import { useEffect, useMemo, useState, type FormEvent } from 'react';", "import { useEffect, useMemo, useState, type FormEvent } from 'react';\nimport AuthPanel from './components/AuthPanel';")
+          s=s.replace('<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>', '<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p><AuthPanel/>')
+          start=s.index('const today = () => {')
+          end=s.index('\n};', start)+3
+          s=s[:start]+"""const today = () => {
+            const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+            const get = (type: string) => parts.find(part => part.type === type)?.value ?? '';
+            return get('year') + '-' + get('month') + '-' + get('day');
+          };"""+s[end:]
+          anchor="  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);"
+          block="""  useEffect(() => {
+            let previousDate = today();
+            const checkDate = () => {
+              const currentDate = today();
+              if (currentDate !== previousDate) { previousDate = currentDate; void refreshDaily(); setRecipeIdeas([]); setRecipeError(''); }
+            };
+            const timer = window.setInterval(checkDate, 15000);
+            const visibility = () => { if (document.visibilityState === 'visible') checkDate(); };
+            document.addEventListener('visibilitychange', visibility);
+            return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', visibility); };
+          }, []);
+
+          """
+          if block.strip() not in s: s=s.replace(anchor,block+anchor)
+          p.write_text(s)
+          PY
+          cat >> src/styles.css <<'EOF'
+          .auth-card{display:grid;gap:12px}.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;background:var(--surface2);border-radius:11px}.auth-tabs button{border:0;background:transparent;color:var(--muted);padding:9px;border-radius:8px;font-size:11px;font-weight:700}.auth-tabs button.active{background:var(--surface);color:var(--purple);box-shadow:0 2px 8px #2b1c4510}.auth-form{display:grid;gap:12px}.auth-form input{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);padding:11px;font-size:12px}.auth-form .primary-button{justify-content:center}.auth-links{display:flex;justify-content:flex-end}.auth-links button{border:0;background:transparent;color:var(--purple);font-size:10px;font-weight:700}.auth-divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:9px;font-weight:800}.auth-divider:before,.auth-divider:after{content:'';height:1px;background:var(--line);flex:1}.google-auth{justify-content:center;width:100%}.google-auth b{font-size:16px}.auth-message{margin:0;padding:10px 12px;border-radius:10px;background:var(--purple-soft);color:var(--purple);font-size:10px;line-height:1.5}
+          EOF
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
