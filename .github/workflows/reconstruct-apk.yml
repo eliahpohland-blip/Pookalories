@@ -82,7 +82,7 @@ jobs:
                 }
               }).then(listener => { appUrlListener = listener; });
 
-              void supabase.auth.getUser().then(({data}) => { if (active) setUser(data.user); });
+              void supabase.auth.getUser().then(({data}) => { if (active) { setUser(data.user); if (data.user) window.setTimeout(() => { void syncPookalories().catch(err => console.error('Pookalories-Sync:',err)); }, 0); } });
               const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
               return () => { active = false; subscription.unsubscribe(); };
             }, []);
@@ -147,7 +147,18 @@ jobs:
             return get('year') + '-' + get('month') + '-' + get('day');
           };"""+s[end:]
           anchor="  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);"
-          block="""  useEffect(() => {
+          reloadBlock="""  useEffect(() => {
+            const reloadAfterCloudImport = async () => {
+              const [nextProfile, nextPreferences] = await Promise.all([getProfile(), getPreferences()]);
+              setProfile(nextProfile);
+              setTheme(nextPreferences.theme);
+              await Promise.all([refreshDaily(), refreshSavedFoods()]);
+            };
+            window.addEventListener('pookalories:data-imported', reloadAfterCloudImport);
+            return () => window.removeEventListener('pookalories:data-imported', reloadAfterCloudImport);
+          }, []);
+          """
+          if reloadBlock.strip() not in s: s=s.replace(anchor,anchor+"\n          s=s.replace(anchor, anchor+"\n"+reloadBlock+"\n          block="""  useEffect(() => {
             let previousDate = today();
             const checkDate = () => {
               const currentDate = today();
@@ -216,6 +227,7 @@ jobs:
                 savedFoods:mergeFoods(local.savedFoods??[],remote.savedFoods??[]),
               };
               await importAllData(merged);
+              window.dispatchEvent(new Event('pookalories:data-imported'));
               const {error:saveError} = await supabase.from('user_data').upsert({user_id:user.id,payload:merged,schema_version:2,updated_at:new Date().toISOString()},{onConflict:'user_id'});
               if (saveError) throw saveError;
             } finally { running = false; }
