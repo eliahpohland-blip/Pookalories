@@ -331,8 +331,10 @@ jobs:
               }
             } finally { running=false; }
           }
-          export async function deactivatePookaloriesAccount(userId:string) {
+          export async function deactivateCurrentPookaloriesAccount() {
             if(running) return;
+            const userId=localStorage.getItem(OWNER_KEY);
+            if(!userId || userId==='__guest__') return;
             running=true;
             try {
               await saveSnapshot(userId);
@@ -357,15 +359,14 @@ jobs:
           from pathlib import Path
           p=Path('src/components/AuthPanel.tsx')
           s=p.read_text()
-          s=s.replace("import { syncPookalories } from '../lib/cloudSync';", "import { activatePookaloriesAccount, deactivatePookaloriesAccount } from '../lib/cloudSync';")
+          s=s.replace("import { syncPookalories } from '../lib/cloudSync';", "import { activatePookaloriesAccount, deactivateCurrentPookaloriesAccount } from '../lib/cloudSync';")
           old="""      setUser(session?.user ?? null);
                 if (session?.user) window.setTimeout(() => { void syncPookalories().catch(err => console.error('Pookalories-Sync:',err)); }, 0);"""
-          new="""      const previousUser = user;
-                setUser(session?.user ?? null);
+          new="""      setUser(session?.user ?? null);
                 window.setTimeout(() => {
                   const task = session?.user
                     ? activatePookaloriesAccount(session.user.id)
-                    : previousUser ? deactivatePookaloriesAccount(previousUser.id) : Promise.resolve();
+                    : deactivateCurrentPookaloriesAccount();
                   void task.catch(err => { console.error('Pookalories-Sync:',err); setMessage('Synchronisierung fehlgeschlagen: '+(err instanceof Error?err.message:'Unbekannter Fehler')); });
                 }, 0);"""
           if old not in s: raise SystemExit('Auth state callback pattern not found')
