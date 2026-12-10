@@ -259,7 +259,8 @@ jobs:
           from pathlib import Path
           p = Path('server/index.js')
           s = p.read_text()
-          s = s.replace("const app = express();", "const app = express();\\napp.set('trust proxy', 1);")
+          s = s.replace("const app = express();", """const app = express();
+          app.set('trust proxy', 1);""")
           s = s.replace(
               "res.json({ ok: true, aiConfigured: Boolean(aiClient), aiProvider: aiClient ? aiProvider : null, aiModel: aiClient ? aiModel : null });",
               "res.json({ ok: true, aiConfigured: true, aiProvider: 'openai-personal-key', aiModel: personalAiModel, apiKeyMode: 'per-request' });"
@@ -282,19 +283,18 @@ jobs:
               s = s.replace(marker, helper + marker)
           s = s.replace(
               "return res.status(502).json({ error: 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.' });",
-              "const failure = getAiFailure(error, 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.');\\n    return res.status(failure.status).json({ error: failure.message });"
+              """const failure = getAiFailure(error, 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.');
+              return res.status(failure.status).json({ error: failure.message });"""
           )
           s = s.replace(
               "return res.status(502).json({ error: 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.' });",
-              "const failure = getAiFailure(error, 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.');\\n    return res.status(failure.status).json({ error: failure.message });"
+              """const failure = getAiFailure(error, 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.');
+              return res.status(failure.status).json({ error: failure.message });"""
           )
           s = s.replace(
               "return res.status(502).json({ error: 'Die KI-Anfrage ist fehlgeschlagen. Prüfe API-Schlüssel, Modellzugriff und Anbieterlimits.' });",
-              "const failure = getAiFailure(error, 'Die KI-Anfrage ist fehlgeschlagen. Bitte versuche es später erneut.');\\n    return res.status(failure.status).json({ error: failure.message });"
-          )
-          s = s.replace(
-              "console.log(\x60Pookalories API läuft auf Port \\x24{port} (\\x24{aiClient ? \`\\x24{aiProvider}/\\x24{aiModel}\\x60 : 'KI nicht konfiguriert'})\\x60);",
-              "console.log(\x60Pookalories API läuft auf Port \\x24{port} (persönlicher OpenAI-Key pro Anfrage)\\x60);"
+              """const failure = getAiFailure(error, 'Die KI-Anfrage ist fehlgeschlagen. Bitte versuche es später erneut.');
+              return res.status(failure.status).json({ error: failure.message });"""
           )
           p.write_text(s)
           PY
