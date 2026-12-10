@@ -357,7 +357,7 @@ jobs:
               "  } catch { /* restricted storage */ }",
               "  return fallback;",
               "}"
-          ].join(nl)
+          replacement = nl.join(replacement)
           a = api.index('export function getApiBaseUrl(): string {')
           b = api.index(nl + '}', a) + 2
           api = api[:a] + replacement + api[b:]
