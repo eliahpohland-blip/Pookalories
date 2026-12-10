@@ -240,39 +240,12 @@ jobs:
             } finally { running = false; }
           }
           EOF
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('src/components/AuthPanel.tsx')
-          s=p.read_text()
-          s=s.replace("import { supabase } from '../lib/supabase';", "import { supabase } from '../lib/supabase';\nimport { syncPookalories } from '../lib/cloudSync';")
-          s=s.replace("const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));", """const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
-                setUser(session?.user ?? null);
-                if (session?.user) window.setTimeout(() => { void syncPookalories().catch(err => console.error('Pookalories-Sync:',err)); }, 0);
-              });""")
-          s=s.replace("return () => { active = false; subscription.unsubscribe(); };", """const timer = window.setInterval(() => {
-                void supabase.auth.getSession().then(({data}) => { if (data.session) return syncPookalories(); });
-              }, 20000);
-              return () => { active = false; subscription.unsubscribe(); window.clearInterval(timer); };""")
-          p.write_text(s)
-          PY
+
 
       - name: Isolate local data by Google account
         run: |
           cd pookalories-app
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('src/components/AuthPanel.tsx')
-          s=p.read_text()
-          s=s.replace("import { syncPookalories } from '../lib/cloudSync';", "import { activatePookaloriesAccount, deactivateCurrentPookaloriesAccount } from '../lib/cloudSync';")
-          old="if (session?.user) window.setTimeout(() => { void syncPookalories().catch(err => console.error('Pookalories-Sync:',err)); }, 0);"
-          new="""window.setTimeout(() => {
-                    const task = session?.user ? activatePookaloriesAccount(session.user.id) : deactivateCurrentPookaloriesAccount();
-                    void task.catch((err: unknown) => { console.error('Pookalories-Sync:',err); setMessage('Synchronisierung fehlgeschlagen: '+(err instanceof Error?err.message:'Unbekannter Fehler')); });
-                  }, 0);"""
-          s=s.replace(old,new)
-          s=s.replace("return syncPookalories();", "return activatePookaloriesAccount(data.session.user.id);")
-          p.write_text(s)
-          PY
+
       - name: Apply Pookalories UI and nutrition features
         run: |
           cd pookalories-app
