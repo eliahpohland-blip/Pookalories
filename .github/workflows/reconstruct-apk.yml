@@ -633,7 +633,7 @@ jobs:
           import { App } from '@capacitor/app';
           import { Capacitor } from '@capacitor/core';
           import { supabase } from '../lib/supabase';
-          import { syncPookalories } from '../lib/cloudSync';
+          import { restorePookaloriesAccount, syncPookalories } from '../lib/cloudSync';
 
           export default function AuthPanel() {
             const [user, setUser] = useState<User | null>(null);
@@ -684,7 +684,16 @@ jobs:
               const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
                 if (!active) return;
                 setUser(session?.user ?? null);
-                if (session?.user && event === 'SIGNED_IN') setMessage('Google-Anmeldung erfolgreich.');
+                if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+                  if (event === 'SIGNED_IN') setMessage('Anmeldung erfolgreich. Deine Cloud-Daten werden geladen …');
+                  window.setTimeout(() => {
+                    void restorePookaloriesAccount().catch(error => {
+                      window.dispatchEvent(new CustomEvent('pookalories:cloud-sync-error', {
+                        detail: { message: error instanceof Error ? error.message : 'Cloud-Daten konnten nicht geladen werden.' }
+                      }));
+                    });
+                  }, 0);
+                }
                 if (event === 'SIGNED_OUT') setMessage('');
               });
 
