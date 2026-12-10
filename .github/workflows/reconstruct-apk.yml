@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+concurrency:
+  group: pookalories-build
+  cancel-in-progress: false
 permissions:
   contents: write
   actions: write
@@ -405,6 +408,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
           publish_dir: pookalories-app/dist
+          force_orphan: true
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
