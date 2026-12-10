@@ -35,6 +35,7 @@ jobs:
         run: |
           cd pookalories-app
           npm pkg set 'dependencies.@supabase/supabase-js=^2.49.1'
+          npm pkg set 'dependencies.@capacitor/app=^7.0.0'
           mkdir -p src/lib src/components
           cat > src/lib/supabase.ts <<'EOF'
           import { createClient } from '@supabase/supabase-js';
@@ -49,6 +50,7 @@ jobs:
           import { useEffect, useState, type FormEvent } from 'react';
           import type { User } from '@supabase/supabase-js';
           import { supabase } from '../lib/supabase';
+          import { App } from '@capacitor/app';
           export default function AuthPanel() {
             const [user, setUser] = useState<User | null>(null);
             const [mode, setMode] = useState<'login'|'signup'|'reset'>('login');
@@ -58,6 +60,28 @@ jobs:
             const [message, setMessage] = useState('');
             useEffect(() => {
               let active = true;
+              let appUrlListener: { remove: () => Promise<void> } | undefined;
+              void App.addListener('appUrlOpen', async ({ url }) => {
+                try {
+                  const callback = new URL(url);
+                  const code = callback.searchParams.get('code');
+                  if (code) {
+                    const { error } = await supabase.auth.exchangeCodeForSession(url);
+                    if (error) throw error;
+                  } else {
+                    const params = new URLSearchParams(callback.hash.replace(/^#/, ''));
+                    const access_token = params.get('access_token');
+                    const refresh_token = params.get('refresh_token');
+                    if (access_token && refresh_token) {
+                      const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+                      if (error) throw error;
+                    }
+                  }
+                } catch (error) {
+                  setMessage(error instanceof Error ? error.message : 'Google-Anmeldung fehlgeschlagen.');
+                }
+              }).then(listener => { appUrlListener = listener; });
+
               void supabase.auth.getUser().then(({data}) => { if (active) setUser(data.user); });
               const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
               return () => { active = false; subscription.unsubscribe(); };
@@ -84,7 +108,7 @@ jobs:
             }
             async function google() {
               setBusy(true); setMessage('');
-              const {error} = await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin}});
+              const {error} = await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:'pookalories://auth/callback'}});
               if (error) { setMessage(error.message); setBusy(false); }
             }
             async function logout() {
@@ -454,6 +478,28 @@ jobs:
       - name: Generate Android project
         working-directory: pookalories-app
         run: npx cap add android
+      - name: Register Android OAuth deep link
+        working-directory: pookalories-app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          needle='''            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>'''
+          deep='''            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pookalories" android:host="auth" android:path="/callback" />
+            </intent-filter>'''
+          if 'android:scheme="pookalories"' not in s:
+              if needle not in s: raise SystemExit('Android launcher intent filter not found')
+              s=s.replace(needle,needle+'\n\n'+deep)
+          p.write_text(s)
+          PY
       - name: Sync Capacitor
         working-directory: pookalories-app
         run: npx cap sync android
