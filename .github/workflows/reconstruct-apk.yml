@@ -178,3 +178,11 @@ jobs:
           name: Pookalories-Android-APK
           path: pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Upload reconstructed source for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pookalories-Reconstructed-Source
+          path: pookalories-app/
+          if-no-files-found: error
+          retention-days: 3
