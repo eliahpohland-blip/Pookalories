@@ -298,7 +298,14 @@ jobs:
             for (const key of keys) {
               const left=l.get(key), right=r.get(key), deletedAt=Date.parse(tombstones[key]??'');
               if (!left && !right) continue;
-              const winner=!left ? right : !right ? left : stamp(left)>stamp(right) ? left : right;
+              const original=b.get(key);
+              const same=(x:any,y:any)=>JSON.stringify(x)===JSON.stringify(y);
+              let winner:any;
+              if(!left) winner=right;
+              else if(!right) winner=left;
+              else if(original && same(left,original) && !same(right,original)) winner=right;
+              else if(original && same(right,original) && !same(left,original)) winner=left;
+              else winner=stamp(left)>stamp(right) ? left : right;
               if (Number.isFinite(deletedAt) && deletedAt>0 && deletedAt>=stamp(winner)) continue;
               result.push(winner);
             }
