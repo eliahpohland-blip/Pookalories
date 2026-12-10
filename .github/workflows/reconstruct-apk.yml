@@ -259,7 +259,7 @@ jobs:
           test -f pookalories-app/package.json
           test -f pookalories-app/server/index.js
           mkdir -p /tmp/pookalories-render
-          cp -a pookalories-app/. /tmp/pookalories-render/
+          rsync -a --exclude='.github/' pookalories-app/ /tmp/pookalories-render/
           cd /tmp/pookalories-render
           git init -q
           git config user.name "github-actions[bot]"
