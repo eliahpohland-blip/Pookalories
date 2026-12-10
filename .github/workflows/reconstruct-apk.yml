@@ -46,7 +46,7 @@ jobs:
           export const supabase = createClient(
             'https://yqpkqlomjrxwchewofzt.supabase.co',
             'sb_publishable_UxywUClrA8DSRC9-Dalkfg_5VmyQyj_',
-            { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
+            { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' } }
           );
           EOF
           cat > src/components/AuthPanel.tsx <<'EOF'
@@ -66,35 +66,71 @@ jobs:
             useEffect(() => {
               let active = true;
               let appUrlListener: { remove: () => Promise<void> } | undefined;
-              void App.addListener('appUrlOpen', async ({ url }) => {
-                try {
-                  const callback = new URL(url);
-                  const code = callback.searchParams.get('code');
-                  if (code) {
-                    const { error } = await supabase.auth.exchangeCodeForSession(url);
-                    if (error) throw error;
-                  } else {
-                    const params = new URLSearchParams(callback.hash.replace(/^#/, ''));
-                    const access_token = params.get('access_token');
-                    const refresh_token = params.get('refresh_token');
-                    if (access_token && refresh_token) {
-                      const { error } = await supabase.auth.setSession({ access_token, refresh_token });
-                      if (error) throw error;
-                    }
-                  }
-                } catch (error) {
-                  setMessage(error instanceof Error ? error.message : 'Google-Anmeldung fehlgeschlagen.');
-                }
-              }).then(listener => { appUrlListener = listener; });
 
-              void supabase.auth.getUser().then(({data}) => { if (active) { setUser(data.user); if (data.user) window.setTimeout(() => { void syncPookalories().catch(err => console.error('Pookalories-Sync:',err)); }, 0); } });
+              const completeOAuthCallback = async (url: string, cleanBrowserUrl: boolean) => {
+                const callback = new URL(url);
+                const code = callback.searchParams.get('code');
+                if (code) {
+                  const { error } = await supabase.auth.exchangeCodeForSession(code);
+                  if (error) throw error;
+                  if (cleanBrowserUrl) window.history.replaceState({}, document.title, callback.pathname);
+                  return;
+                }
+                const params = new URLSearchParams(callback.hash.replace(/^#/, ''));
+                const access_token = params.get('access_token');
+                const refresh_token = params.get('refresh_token');
+                if (access_token && refresh_token) {
+                  const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+                  if (error) throw error;
+                  if (cleanBrowserUrl) window.history.replaceState({}, document.title, callback.pathname);
+                }
+              };
+
               const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
+                if (!active) return;
                 setUser(session?.user ?? null);
                 if (session?.user) window.setTimeout(() => {
                   void syncPookalories().catch((err: unknown) => console.error('Pookalories-Sync:',err));
                 }, 0);
               });
-              return () => { active = false; subscription.unsubscribe(); };
+
+              const start = async () => {
+                try {
+                  if (Capacitor.isNativePlatform()) {
+                    appUrlListener = await App.addListener('appUrlOpen', async ({ url }) => {
+                      try {
+                        await completeOAuthCallback(url, false);
+                        const { data, error } = await supabase.auth.getSession();
+                        if (error) throw error;
+                        if (active) setUser(data.session?.user ?? null);
+                      } catch (error) {
+                        setMessage(error instanceof Error ? error.message : 'Google-Anmeldung fehlgeschlagen.');
+                      }
+                    });
+                  } else {
+                    const callbackUrl = new URL(window.location.href);
+                    if (callbackUrl.searchParams.has('code') || callbackUrl.hash.includes('access_token=')) {
+                      await completeOAuthCallback(window.location.href, true);
+                    }
+                  }
+                  const { data, error } = await supabase.auth.getSession();
+                  if (error) throw error;
+                  if (active) setUser(data.session?.user ?? null);
+                  if (data.session?.user) {
+                    window.setTimeout(() => {
+                      void syncPookalories().catch((err: unknown) => console.error('Pookalories-Sync:',err));
+                    }, 0);
+                  }
+                } catch (error) {
+                  if (active) setMessage(error instanceof Error ? error.message : 'Google-Anmeldung fehlgeschlagen.');
+                }
+              };
+              void start();
+              return () => {
+                active = false;
+                subscription.unsubscribe();
+                if (appUrlListener) void appUrlListener.remove();
+              };
             }, []);
             async function submit(e: FormEvent) {
               e.preventDefault(); setBusy(true); setMessage('');
