@@ -614,14 +614,14 @@ jobs:
           if s.count(old_settings) != 1:
               raise SystemExit('Could not find the original settings auth panel location')
           s = s.replace(old_settings, new_settings, 1)
-          anchor = "      </header>\\n      {page === 'dashboard'"
-          mount = "      </header>\\n      <div className={page === 'settings' ? 'auth-panel-visible' : 'auth-panel-hidden'}><AuthPanel/></div>\\n      {page === 'dashboard'"
+          anchor = "      </header>\n      {page === 'dashboard'"
+          mount = "      </header>\n      <div className={page === 'settings' ? 'auth-panel-visible' : 'auth-panel-hidden'}><AuthPanel/></div>\n      {page === 'dashboard'"
           if s.count(anchor) != 1:
               raise SystemExit('Could not locate the app root auth mount point')
           s = s.replace(anchor, mount, 1)
           p.write_text(s)
           css = Path('src/styles.css')
-          css.write_text(css.read_text() + "\\n.auth-panel-hidden{display:none!important}.auth-panel-visible{width:100%;max-width:980px;margin:0 auto 16px;padding:0 20px}\\n")
+          css.write_text(css.read_text() + "\n.auth-panel-hidden{display:none!important}.auth-panel-visible{width:100%;max-width:980px;margin:0 auto 16px;padding:0 20px}\n")
           PY
       - name: Validate backend syntax
         working-directory: pookalories-app
