@@ -1,4 +1,5 @@
 name: Reconstruct and build Pookalories APK
+# Trigger build after Supabase auth UI integration
 on:
   workflow_dispatch:
   push:
