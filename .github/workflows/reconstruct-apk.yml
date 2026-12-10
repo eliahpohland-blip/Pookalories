@@ -50,6 +50,7 @@ jobs:
           import { useEffect, useState, type FormEvent } from 'react';
           import type { User } from '@supabase/supabase-js';
           import { supabase } from '../lib/supabase';
+          import { syncPookalories } from '../lib/cloudSync';
           import { App } from '@capacitor/app';
           export default function AuthPanel() {
             const [user, setUser] = useState<User | null>(null);
@@ -83,7 +84,12 @@ jobs:
               }).then(listener => { appUrlListener = listener; });
 
               void supabase.auth.getUser().then(({data}) => { if (active) { setUser(data.user); if (data.user) window.setTimeout(() => { void syncPookalories().catch(err => console.error('Pookalories-Sync:',err)); }, 0); } });
-              const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+              const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
+                setUser(session?.user ?? null);
+                if (session?.user) window.setTimeout(() => {
+                  void syncPookalories().catch((err: unknown) => console.error('Pookalories-Sync:',err));
+                }, 0);
+              });
               return () => { active = false; subscription.unsubscribe(); };
             }, []);
             async function submit(e: FormEvent) {
