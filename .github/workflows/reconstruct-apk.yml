@@ -185,16 +185,7 @@ jobs:
           p=Path('src/App.tsx')
           s=p.read_text()
           s=s.replace("import { useEffect, useMemo, useState, type FormEvent } from 'react';", "import { useEffect, useMemo, useState, type FormEvent } from 'react';\nimport AuthPanel from './components/AuthPanel';")
-          s=s.replace('<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>', '<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>')
-          # Keep the auth component mounted at the app shell level so an OAuth
-          # callback is handled even when the app returns to the dashboard.
-          authAnchor = "      </header>\n      {page === 'dashboard'"
-          authMount = "      </header>\n      <div className={page === 'settings' ? 'auth-panel-visible' : 'auth-panel-hidden'}><AuthPanel/></div>\n      {page === 'dashboard'"
-          if s.count(authAnchor) != 1:
-              raise SystemExit('Could not locate global auth mount point in App.tsx')
-          s = s.replace(authAnchor, authMount, 1)
-          styles_path = Path('src/styles.css')
-          styles_path.write_text(styles_path.read_text() + "\n.auth-panel-hidden{display:none!important}.auth-panel-visible{width:100%;max-width:980px;margin:0 auto 16px;padding:0 20px}\n")
+          s=s.replace('<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>', '<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p><AuthPanel/>')
           start=s.index('const today = () => {')
           end=s.index('\n};', start)+3
           s=s[:start]+"""const today = () => {
@@ -611,6 +602,27 @@ jobs:
           POOKALORIES_PATCH
           base64 --decode /tmp/pookalories-account-ui.tar.xz.b64 > /tmp/pookalories-account-ui.tar.xz
           xz -dc /tmp/pookalories-account-ui.tar.xz | bash
+      - name: Keep OAuth callback listener mounted globally
+        working-directory: pookalories-app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/App.tsx')
+          s = p.read_text()
+          old_settings = '<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p><AuthPanel/>'
+          new_settings = '<div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>'
+          if s.count(old_settings) != 1:
+              raise SystemExit('Could not find the original settings auth panel location')
+          s = s.replace(old_settings, new_settings, 1)
+          anchor = "      </header>\\n      {page === 'dashboard'"
+          mount = "      </header>\\n      <div className={page === 'settings' ? 'auth-panel-visible' : 'auth-panel-hidden'}><AuthPanel/></div>\\n      {page === 'dashboard'"
+          if s.count(anchor) != 1:
+              raise SystemExit('Could not locate the app root auth mount point')
+          s = s.replace(anchor, mount, 1)
+          p.write_text(s)
+          css = Path('src/styles.css')
+          css.write_text(css.read_text() + "\\n.auth-panel-hidden{display:none!important}.auth-panel-visible{width:100%;max-width:980px;margin:0 auto 16px;padding:0 20px}\\n")
+          PY
       - name: Validate backend syntax
         working-directory: pookalories-app
         run: node --check server/index.js
