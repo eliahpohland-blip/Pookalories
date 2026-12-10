@@ -213,6 +213,167 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Isolate local data by Google account
+        run: |
+          cd pookalories-app
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/db.ts')
+          s=p.read_text()
+          s=s.replace("Profile, WaterEntry, WeightEntry }", "Profile, WaterEntry, WeightEntry, ExportPayload }")
+          s=s.replace("  chatMessages!: EntityTable<ChatMessage, 'id'>;", "  chatMessages!: EntityTable<ChatMessage, 'id'>;\n  accountSnapshots!: EntityTable<{ userId: string; payload: ExportPayload }, 'userId'>;")
+          anchor="""    this.version(2).stores({
+            profile: 'id',
+            preferences: 'id',
+            foods: '++id, name, barcode, sourceId, source, isFavorite',
+            diaryEntries: 'id, date, meal, createdAt',
+            waterEntries: 'id, date, createdAt',
+            weightEntries: 'id, date, createdAt',
+            chatMessages: 'id, role, createdAt',
+          });"""
+          if anchor not in s:
+            anchor="""    this.version(2).stores({
+              profile: 'id',
+              preferences: 'id',
+              foods: '++id, name, barcode, sourceId, source, isFavorite',
+              diaryEntries: 'id, date, meal, createdAt',
+              waterEntries: 'id, date, createdAt',
+              weightEntries: 'id, date, createdAt',
+              chatMessages: 'id, role, createdAt',
+            });"""
+          # Insert v3 immediately after the v2 stores declaration.
+          pos=s.index("    this.version(2).stores({")
+          close=s.index("    });",pos)+7
+          v3="""
+            this.version(3).stores({
+              profile: 'id',
+              preferences: 'id',
+              foods: '++id, name, barcode, sourceId, source, isFavorite',
+              diaryEntries: 'id, date, meal, createdAt',
+              waterEntries: 'id, date, createdAt',
+              weightEntries: 'id, date, createdAt',
+              chatMessages: 'id, role, createdAt',
+              accountSnapshots: 'userId',
+            });"""
+          if "this.version(3).stores" not in s: s=s[:close]+v3+s[close:]
+          p.write_text(s)
+          PY
+          cat > src/lib/cloudSync.ts <<'EOF'
+          import { supabase } from './supabase';
+          import { db, exportAllData, importAllData, initializeDatabase } from '../db';
+          import type { ExportPayload, FoodProduct } from '../types';
+
+          let running = false;
+          const OWNER_KEY = 'pookalories_active_account';
+          const byId = <T extends {id:string}>(local:T[], cloud:T[]) => {
+            const map = new Map<string,T>();
+            [...local,...cloud].forEach(item => map.set(item.id,item));
+            return [...map.values()];
+          };
+          function mergeFoods(local:FoodProduct[], cloud:FoodProduct[]) {
+            const map = new Map<string,FoodProduct>();
+            [...local,...cloud].forEach(food => {
+              const key = food.sourceId ? 'src:'+food.sourceId : food.barcode ? 'bar:'+food.barcode : food.source+':'+food.name.toLocaleLowerCase('de-DE')+':'+(food.brand??'');
+              const old = map.get(key);
+              if (!old || (food.updatedAt??'') >= (old.updatedAt??'')) map.set(key,food);
+            });
+            return [...map.values()];
+          }
+          async function saveSnapshot(userId:string) {
+            await db.accountSnapshots.put({userId,payload:await exportAllData()});
+          }
+          async function writeCloud(userId:string,payload:ExportPayload) {
+            const {error}=await supabase.from('user_data').upsert({user_id:userId,payload,schema_version:2,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+            if(error) throw error;
+          }
+          async function mergeAndPersist(userId:string,local:ExportPayload,remote:ExportPayload) {
+            const merged:ExportPayload={
+              schemaVersion:2,exportedAt:new Date().toISOString(),
+              profile:(remote.profile?.updatedAt??'')>(local.profile?.updatedAt??'')?remote.profile:local.profile,
+              preferences:local.preferences??remote.preferences,
+              diaryEntries:byId(local.diaryEntries??[],remote.diaryEntries??[]),
+              waterEntries:byId(local.waterEntries??[],remote.waterEntries??[]),
+              weightEntries:byId(local.weightEntries??[],remote.weightEntries??[]),
+              chatMessages:byId(local.chatMessages??[],remote.chatMessages??[]),
+              savedFoods:mergeFoods(local.savedFoods??[],remote.savedFoods??[]),
+            };
+            await importAllData(merged);
+            await writeCloud(userId,merged);
+          }
+          export async function activatePookaloriesAccount(userId:string) {
+            if(running) return;
+            running=true;
+            try {
+              const previous=localStorage.getItem(OWNER_KEY);
+              if(previous===userId) {
+                const local=await exportAllData();
+                const {data:cloud,error}=await supabase.from('user_data').select('payload').eq('user_id',userId).maybeSingle();
+                if(error) throw error;
+                if(cloud) await mergeAndPersist(userId,local,cloud.payload as ExportPayload);
+                else await writeCloud(userId,local);
+                return;
+              }
+              const current=await exportAllData();
+              if(previous && previous!=='__guest__') await db.accountSnapshots.put({userId:previous,payload:current});
+              else if(!previous) await db.accountSnapshots.put({userId:'__guest__',payload:current});
+              const accountCopy=await db.accountSnapshots.get(userId);
+              localStorage.setItem(OWNER_KEY,userId);
+              const localForThisAccount=accountCopy?.payload;
+              const {data:cloud,error}=await supabase.from('user_data').select('payload').eq('user_id',userId).maybeSingle();
+              if(error) throw error;
+              if(cloud) {
+                if(localForThisAccount) await mergeAndPersist(userId,localForThisAccount,cloud.payload as ExportPayload);
+                else await importAllData(cloud.payload);
+              } else {
+                const initial=localForThisAccount??current;
+                if(localForThisAccount) await importAllData(initial);
+                await writeCloud(userId,initial);
+              }
+            } finally { running=false; }
+          }
+          export async function deactivatePookaloriesAccount(userId:string) {
+            if(running) return;
+            running=true;
+            try {
+              await saveSnapshot(userId);
+              localStorage.setItem(OWNER_KEY,'__guest__');
+              const guest=await db.accountSnapshots.get('__guest__');
+              if(guest) await importAllData(guest.payload);
+              else {
+                await db.transaction('rw',[db.profile,db.preferences,db.foods,db.diaryEntries,db.waterEntries,db.weightEntries,db.chatMessages],async()=>{
+                  await db.profile.clear(); await db.preferences.clear(); await db.foods.clear();
+                  await db.diaryEntries.clear(); await db.waterEntries.clear(); await db.weightEntries.clear(); await db.chatMessages.clear();
+                });
+                await initializeDatabase();
+              }
+            } finally { running=false; }
+          }
+          export async function syncPookalories() {
+            const {data:{user}}=await supabase.auth.getUser();
+            if(user) await activatePookaloriesAccount(user.id);
+          }
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/components/AuthPanel.tsx')
+          s=p.read_text()
+          s=s.replace("import { syncPookalories } from '../lib/cloudSync';", "import { activatePookaloriesAccount, deactivatePookaloriesAccount } from '../lib/cloudSync';")
+          old="""      setUser(session?.user ?? null);
+                if (session?.user) window.setTimeout(() => { void syncPookalories().catch(err => console.error('Pookalories-Sync:',err)); }, 0);"""
+          new="""      const previousUser = user;
+                setUser(session?.user ?? null);
+                window.setTimeout(() => {
+                  const task = session?.user
+                    ? activatePookaloriesAccount(session.user.id)
+                    : previousUser ? deactivatePookaloriesAccount(previousUser.id) : Promise.resolve();
+                  void task.catch(err => { console.error('Pookalories-Sync:',err); setMessage('Synchronisierung fehlgeschlagen: '+(err instanceof Error?err.message:'Unbekannter Fehler')); });
+                }, 0);"""
+          if old not in s: raise SystemExit('Auth state callback pattern not found')
+          s=s.replace(old,new)
+          s=s.replace("return syncPookalories();", "return activatePookaloriesAccount(data.session.user.id);")
+          p.write_text(s)
+          PY
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
