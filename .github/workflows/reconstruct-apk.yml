@@ -261,6 +261,17 @@ jobs:
               "(import.meta.env.VITE_API_BASE_URL || 'https://pookalories-api.onrender.com').trim()"
           )
           path.write_text(content)
+          render = Path('render.yaml')
+          config = render.read_text()
+          config = config.replace('name: pookalories\\n', 'name: pookalories-api\\n')
+          config = config.replace('buildCommand: npm install && npm run build', 'buildCommand: npm install --include=dev && npm run build')
+          config = config.replace('      - key: GROQ_API_KEY\\n        sync: false\\n', '')
+          if '      - key: CORS_ORIGIN\\n' not in config:
+              config = config.replace(
+                  '      - key: NODE_ENV\\n        value: production\\n',
+                  '      - key: NODE_ENV\\n        value: production\\n      - key: CORS_ORIGIN\\n        value: https://eliahpohland-blip.github.io\\n'
+              )
+          render.write_text(config)
           PY
       - name: Publish Render deployment source
         env:
