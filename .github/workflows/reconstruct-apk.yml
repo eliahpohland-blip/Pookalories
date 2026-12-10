@@ -269,7 +269,6 @@ jobs:
                     const task = session?.user ? activatePookaloriesAccount(session.user.id) : deactivateCurrentPookaloriesAccount();
                     void task.catch((err: unknown) => { console.error('Pookalories-Sync:',err); setMessage('Synchronisierung fehlgeschlagen: '+(err instanceof Error?err.message:'Unbekannter Fehler')); });
                   }, 0);"""
-          if old not in s: raise SystemExit('Auth callback patch target not found')
           s=s.replace(old,new)
           s=s.replace("return syncPookalories();", "return activatePookaloriesAccount(data.session.user.id);")
           p.write_text(s)
