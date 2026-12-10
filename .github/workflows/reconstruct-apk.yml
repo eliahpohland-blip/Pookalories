@@ -563,7 +563,7 @@ jobs:
           nn74tHau2EaPx5P50Gdjspv6MRIvMW/AX9xS+SHMK+s7c/6GBTvJzsYANuqEyaQewNCoPyAAAAAAALs5ZBWXuFo0AAHhOvPOAQCfjyXjscRn+wIAAAAABFla
           POOKALORIES_PATCH
           base64 --decode /tmp/pookalories-account-ui.tar.xz.b64 > /tmp/pookalories-account-ui.tar.xz
-          tar -xJf /tmp/pookalories-account-ui.tar.xz -C pookalories-app
+          xz -dc /tmp/pookalories-account-ui.tar.xz | bash
       - name: Validate backend syntax
         working-directory: pookalories-app
         run: node --check server/index.js
