@@ -257,6 +257,49 @@ jobs:
           sed -i "s/Content-Type,Authorization/Content-Type,Authorization,x-pookalories-api-key/" server/index.js
           python3 - <<'PY'
           from pathlib import Path
+          p = Path('server/index.js')
+          s = p.read_text()
+          s = s.replace("const app = express();", "const app = express();\\napp.set('trust proxy', 1);")
+          s = s.replace(
+              "res.json({ ok: true, aiConfigured: Boolean(aiClient), aiProvider: aiClient ? aiProvider : null, aiModel: aiClient ? aiModel : null });",
+              "res.json({ ok: true, aiConfigured: true, aiProvider: 'openai-personal-key', aiModel: personalAiModel, apiKeyMode: 'per-request' });"
+          )
+          helper = """function getAiFailure(error, fallback) {
+            const status = Number(error?.status || error?.response?.status || 0);
+            const detail = String(error?.message || '').toLowerCase();
+            if (status === 429 && /no credits remaining|insufficient_quota|billing|quota/.test(detail)) {
+              return { status: 402, message: 'Dein OpenAI-API-Konto hat kein verfügbares Guthaben. Bitte prüfe die API-Abrechnung und lade Guthaben auf. Dein ChatGPT-Abo enthält kein API-Guthaben.' };
+            }
+            if (status === 429) return { status: 429, message: 'Das OpenAI-Nutzungslimit wurde erreicht. Bitte prüfe dein API-Limit oder versuche es später erneut.' };
+            if (status === 401) return { status: 401, message: 'OpenAI hat deinen API-Key abgelehnt. Bitte kontrolliere den persönlichen API-Key in den Pookalories-Einstellungen.' };
+            if (status === 403) return { status: 403, message: 'Dein OpenAI-Projekt hat keinen Zugriff auf das angeforderte Modell. Prüfe Modellzugriff und Projektberechtigungen.' };
+            return { status: 502, message: fallback };
+          }
+
+          """
+          marker = "const mealEstimateSchema = {"
+          if helper.strip() not in s:
+              s = s.replace(marker, helper + marker)
+          s = s.replace(
+              "return res.status(502).json({ error: 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.' });",
+              "const failure = getAiFailure(error, 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.');\\n    return res.status(failure.status).json({ error: failure.message });"
+          )
+          s = s.replace(
+              "return res.status(502).json({ error: 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.' });",
+              "const failure = getAiFailure(error, 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.');\\n    return res.status(failure.status).json({ error: failure.message });"
+          )
+          s = s.replace(
+              "return res.status(502).json({ error: 'Die KI-Anfrage ist fehlgeschlagen. Prüfe API-Schlüssel, Modellzugriff und Anbieterlimits.' });",
+              "const failure = getAiFailure(error, 'Die KI-Anfrage ist fehlgeschlagen. Bitte versuche es später erneut.');\\n    return res.status(failure.status).json({ error: failure.message });"
+          )
+          s = s.replace(
+              "console.log(\x60Pookalories API läuft auf Port \\x24{port} (\\x24{aiClient ? \`\\x24{aiProvider}/\\x24{aiModel}\\x60 : 'KI nicht konfiguriert'})\\x60);",
+              "console.log(\x60Pookalories API läuft auf Port \\x24{port} (persönlicher OpenAI-Key pro Anfrage)\\x60);"
+          )
+          p.write_text(s)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
           path = Path('src/lib/api.ts')
           content = path.read_text()
           content = content.replace(
