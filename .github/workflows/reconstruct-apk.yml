@@ -296,6 +296,7 @@ jobs:
               '  return { status: 502, message: fallback };',
               '}',
               ''
+          ]
           request_block = nl.join(request_block_lines) + nl
           server = server.slice(0, request_start) + request_block + server.slice(limiter_start);
 
