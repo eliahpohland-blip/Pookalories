@@ -22,6 +22,12 @@ jobs:
           zstd -d -c /tmp/pookalories.tar.zst | tar -xf - -C /tmp/pookalories
           test -f /tmp/pookalories/pookalories-app/package.json
           cp -a /tmp/pookalories/pookalories-app ./pookalories-app
+          # Dexie EntityTable expects the primary-key property name, not its value type.
+          sed -i "s/EntityTable<FoodProduct, number>/EntityTable<FoodProduct, 'id'>/" pookalories-app/src/db.ts
+          sed -i "s/EntityTable<DiaryEntry, string>/EntityTable<DiaryEntry, 'id'>/" pookalories-app/src/db.ts
+          sed -i "s/EntityTable<WaterEntry, string>/EntityTable<WaterEntry, 'id'>/" pookalories-app/src/db.ts
+          sed -i "s/EntityTable<WeightEntry, string>/EntityTable<WeightEntry, 'id'>/" pookalories-app/src/db.ts
+          sed -i "s/EntityTable<ChatMessage, string>/EntityTable<ChatMessage, 'id'>/" pookalories-app/src/db.ts
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
