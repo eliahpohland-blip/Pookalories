@@ -355,8 +355,8 @@ jobs:
             }
             const merged:SyncPayload={
               schemaVersion:2, exportedAt:new Date().toISOString(),
-              profile:preferRemoteSettings?(remote.profile??local.profile):mergeSetting(local.profile,remote.profile,base.profile),
-              preferences:preferRemoteSettings?(remote.preferences??local.preferences):mergeSetting(local.preferences,remote.preferences,base.preferences),
+              profile:preferRemoteSettings?(remote.profile??local.profile):mergeSetting(local.profile,remote.profile??local.profile,base.profile),
+              preferences:preferRemoteSettings?(remote.preferences??local.preferences):mergeSetting(local.preferences,remote.preferences??local.preferences,base.preferences),
               diaryEntries:mergeCollection('diaryEntries',local.diaryEntries??[],remote.diaryEntries??[],base.diaryEntries??[],tombstones),
               waterEntries:mergeCollection('waterEntries',local.waterEntries??[],remote.waterEntries??[],base.waterEntries??[],tombstones),
               weightEntries:mergeCollection('weightEntries',local.weightEntries??[],remote.weightEntries??[],base.weightEntries??[],tombstones),
