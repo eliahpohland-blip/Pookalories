@@ -258,7 +258,7 @@ jobs:
           content = path.read_text()
           content = content.replace(
               "(import.meta.env.VITE_API_BASE_URL || '').trim()",
-              "(import.meta.env.VITE_API_BASE_URL || 'https://pookalories-api.onrender.com').trim()"
+              "(import.meta.env.VITE_API_BASE_URL || 'https://pookalories-backend.onrender.com').trim()"
           )
           path.write_text(content)
           render = Path('render.yaml')
@@ -271,7 +271,26 @@ jobs:
                   '      - key: NODE_ENV\\n        value: production\\n',
                   '      - key: NODE_ENV\\n        value: production\\n      - key: CORS_ORIGIN\\n        value: https://eliahpohland-blip.github.io\\n'
               )
-          render.write_text(config)
+          lines = render.read_text().splitlines()
+          updated = []
+          skip = False
+          for line in lines:
+              if skip:
+                  skip = False
+                  continue
+              stripped = line.strip()
+              if stripped == 'name: pookalories':
+                  updated.append('    name: pookalories-backend')
+              elif stripped.startswith('buildCommand:'):
+                  updated.append('    buildCommand: npm install --include=dev && npm run build')
+              elif stripped == '- key: GROQ_API_KEY':
+                  skip = True
+              else:
+                  updated.append(line)
+                  if stripped == 'value: production' and updated[-2].strip() == '- key: NODE_ENV':
+                      updated.append('      - key: CORS_ORIGIN')
+                      updated.append('        value: https://eliahpohland-blip.github.io')
+          render.write_text('\\n'.join(updated) + '\\n')
           PY
       - name: Publish Render deployment source
         env:
