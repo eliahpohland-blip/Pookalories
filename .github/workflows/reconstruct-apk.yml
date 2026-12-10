@@ -379,7 +379,7 @@ jobs:
           request_block = nl.join(request_block_lines) + nl
           server = server[:request_start] + request_block + server[limiter_start:];
           server = server.replace("import OpenAI from 'openai';" + nl, '')
-          server = server.replaceAll('deinen persönlichen OpenAI API-Key', 'deinen persönlichen Google Gemini API-Key')
+          server = server.replace('deinen persönlichen OpenAI API-Key', 'deinen persönlichen Google Gemini API-Key')
 
           # Health reports the per-user-key setup; no shared provider key is needed.
           hs = server.index("app.get('/api/health'")
