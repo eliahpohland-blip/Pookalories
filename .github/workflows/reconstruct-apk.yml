@@ -334,6 +334,8 @@ jobs:
         run: ./gradlew assembleDebug
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Build browser version
         working-directory: pookalories-app
         run: npm run build -- --base=/Pookalories/
