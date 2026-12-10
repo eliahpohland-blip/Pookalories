@@ -483,22 +483,49 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          p=Path('android/app/src/main/AndroidManifest.xml')
-          s=p.read_text()
-          needle='''            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>'''
-          deep='''            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="pookalories" android:host="auth" android:path="/callback" />
-            </intent-filter>'''
-          if 'android:scheme="pookalories"' not in s:
-              if needle not in s: raise SystemExit('Android launcher intent filter not found')
-              s=s.replace(needle,needle+'\n\n'+deep)
-          p.write_text(s)
+          import xml.etree.ElementTree as ET
+
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          android = '{http://schemas.android.com/apk/res/android}'
+          tree = ET.parse(path)
+          root = tree.getroot()
+
+          target = None
+          for activity in root.iter('activity'):
+              for intent_filter in activity.findall('intent-filter'):
+                  actions = [node.get(android + 'name') for node in intent_filter.findall('action')]
+                  categories = [node.get(android + 'name') for node in intent_filter.findall('category')]
+                  if 'android.intent.action.MAIN' in actions and 'android.intent.category.LAUNCHER' in categories:
+                      target = activity
+                      break
+              if target is not None:
+                  break
+
+          if target is None:
+              raise SystemExit('Android launcher activity not found')
+
+          already_registered = any(
+              data.get(android + 'scheme') == 'pookalories'
+              and data.get(android + 'host') == 'auth'
+              and data.get(android + 'path') == '/callback'
+              for intent_filter in target.findall('intent-filter')
+              for data in intent_filter.findall('data')
+          )
+
+          if not already_registered:
+              intent_filter = ET.SubElement(target, 'intent-filter')
+              ET.SubElement(intent_filter, 'action', {android + 'name': 'android.intent.action.VIEW'})
+              ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.DEFAULT'})
+              ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.BROWSABLE'})
+              ET.SubElement(intent_filter, 'data', {
+                  android + 'scheme': 'pookalories',
+                  android + 'host': 'auth',
+                  android + 'path': '/callback'
+              })
+
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print('Registered pookalories://auth/callback')
           PY
       - name: Sync Capacitor
         working-directory: pookalories-app
