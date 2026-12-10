@@ -257,95 +257,135 @@ jobs:
           sed -i "s/Content-Type,Authorization/Content-Type,Authorization,x-pookalories-api-key/" server/index.js
           python3 - <<'PY'
           from pathlib import Path
-          p = Path('server/index.js')
-          s = p.read_text()
-          s = s.replace("const app = express();", """const app = express();
-          app.set('trust proxy', 1);""")
-          s = s.replace(
-              "res.json({ ok: true, aiConfigured: Boolean(aiClient), aiProvider: aiClient ? aiProvider : null, aiModel: aiClient ? aiModel : null });",
-              "res.json({ ok: true, aiConfigured: true, aiProvider: 'openai-personal-key', aiModel: personalAiModel, apiKeyMode: 'per-request' });"
-          )
-          helper = """function getAiFailure(error, fallback) {
-            const status = Number(error?.status || error?.response?.status || 0);
-            const detail = String(error?.message || '').toLowerCase();
-            if (status === 429 && /no credits remaining|insufficient_quota|billing|quota/.test(detail)) {
-              return { status: 402, message: 'Dein OpenAI-API-Konto hat kein verfügbares Guthaben. Bitte prüfe die API-Abrechnung und lade Guthaben auf. Dein ChatGPT-Abo enthält kein API-Guthaben.' };
-            }
-            if (status === 429) return { status: 429, message: 'Das OpenAI-Nutzungslimit wurde erreicht. Bitte prüfe dein API-Limit oder versuche es später erneut.' };
-            if (status === 401) return { status: 401, message: 'OpenAI hat deinen API-Key abgelehnt. Bitte kontrolliere den persönlichen API-Key in den Pookalories-Einstellungen.' };
-            if (status === 403) return { status: 403, message: 'Dein OpenAI-Projekt hat keinen Zugriff auf das angeforderte Modell. Prüfe Modellzugriff und Projektberechtigungen.' };
-            return { status: 502, message: fallback };
-          }
+          import re
 
-          """
-          marker = "const mealEstimateSchema = {"
-          if helper.strip() not in s:
-              s = s.replace(marker, helper + marker)
-          s = s.replace(
-              "return res.status(502).json({ error: 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.' });",
-              """const failure = getAiFailure(error, 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.');
-              return res.status(failure.status).json({ error: failure.message });"""
+          nl = chr(10)
+          server_path = Path('server/index.js')
+          server = server_path.read_text()
+
+          # Render sits behind a reverse proxy; trust only the first proxy hop.
+          server = server.replace(
+              "const app = express();",
+              "const app = express();" + nl + "app.set('trust proxy', 1);",
+              1
           )
-          s = s.replace(
-              "return res.status(502).json({ error: 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.' });",
-              """const failure = getAiFailure(error, 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.');
-              return res.status(failure.status).json({ error: failure.message });"""
+
+          # Drop any server-wide OpenAI/Groq key configuration. Each user supplies
+          # a Google AI Studio key in the request header.
+          provider_start = server.find('// Groq bietet einen OpenAI-kompatiblen Chat-Completions-Endpunkt.')
+          request_start = server.find('function getRequestAi(req) {')
+          if provider_start >= 0 and request_start > provider_start:
+              server = server[:provider_start] + server[request_start:]
+
+          request_start = server.index('function getRequestAi(req) {')
+          limiter_start = server.index('const aiLimiter = rateLimit({', request_start)
+          request_block = [
+              'function getRequestAi(req) {',
+              "  const personalKey = typeof req.headers['x-pookalories-api-key'] === 'string' ? req.headers['x-pookalories-api-key'].trim() : '';",
+              '  if (!personalKey || personalKey.length > 200 || !/^AIza[A-Za-z0-9_-]{20,}$/.test(personalKey)) return null;',
+              "  return new OpenAI({ apiKey: personalKey, baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', timeout: 30000, maxRetries: 1 });",
+              '}',
+              "const personalAiModel = 'gemini-3.5-flash-lite';",
+              '',
+              'function getAiFailure(error, fallback) {',
+              '  const status = Number(error?.status || error?.response?.status || 0);',
+              "  const detail = String(error?.message || error?.error?.message || '').toLowerCase();",
+              "  if (status === 429) return { status: 429, message: 'Das kostenlose Gemini-Kontingent oder das Anfragelimit ist erreicht. Bitte warte, bis das Kontingent zurückgesetzt wird, oder prüfe die Limits in Google AI Studio.' };",
+              "  if (status === 401 || status === 403 || /api.?key.*(invalid|not valid)|invalid api key/.test(detail)) return { status: 401, message: 'Google Gemini hat deinen API-Key abgelehnt. Bitte prüfe den Google-Key in den Pookalories-Einstellungen.' };",
+              "  if (status === 404) return { status: 404, message: 'Das Gemini-Modell ist für diesen API-Key nicht verfügbar. Prüfe Modellzugriff und Projekt in Google AI Studio.' };",
+              '  return { status: 502, message: fallback };',
+              '}',
+              ''
+          ].join(nl) + nl;
+          server = server.slice(0, request_start) + request_block + server.slice(limiter_start);
+
+          # Health reports the per-user-key setup; no shared provider key is needed.
+          hs = server.index("app.get('/api/health'")
+          he = server.index(nl + '});', hs) + len(nl + '});')
+          health = [
+              "app.get('/api/health', (_req, res) => {",
+              "  res.json({ ok: true, aiConfigured: true, aiProvider: 'Google Gemini', aiModel: personalAiModel, apiKeyMode: 'per-request' });",
+              '});'
+          ]
+          server = server[:hs] + nl.join(health) + server[he:]
+
+          # Translate provider quota/auth/model failures into useful user-facing errors.
+          catches = [
+              ("return res.status(502).json({ error: 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.' });",
+               "const failure = getAiFailure(error, 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.');" + nl + "    return res.status(failure.status).json({ error: failure.message });"),
+              ("return res.status(502).json({ error: 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.' });",
+               "const failure = getAiFailure(error, 'Rezeptideen konnten gerade nicht erstellt werden. Bitte später erneut versuchen.');" + nl + "    return res.status(failure.status).json({ error: failure.message });"),
+              ("return res.status(502).json({ error: 'Die KI-Anfrage ist fehlgeschlagen. Prüfe API-Schlüssel, Modellzugriff und Anbieterlimits.' });",
+               "const failure = getAiFailure(error, 'Die KI-Anfrage ist fehlgeschlagen. Bitte versuche es später erneut.');" + nl + "    return res.status(failure.status).json({ error: failure.message });")
+          ]
+          for old, new in catches:
+              server = server.replace(old, new)
+          server_path.write_text(server)
+
+          # Update the settings label and link users directly to Google's key page.
+          app_path = Path('src/App.tsx')
+          app = app_path.read_text()
+          app = app.replace(
+              'Nutze deinen eigenen OpenAI API-Key. KI-Anfragen werden dann deinem eigenen Konto belastet – nicht einem gemeinsamen Schlüssel. Der Key bleibt lokal auf diesem Gerät gespeichert und wird nur für KI-Anfragen an deinen Server übertragen.',
+              'Nutze deinen eigenen Google Gemini API-Key. Gemini bietet ein kostenloses API-Kontingent mit Nutzungsgrenzen. Erstelle deinen Key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. Der Key bleibt lokal auf diesem Gerät gespeichert und wird nur für KI-Anfragen an deinen Server übertragen.'
           )
-          s = s.replace(
-              "return res.status(502).json({ error: 'Die KI-Anfrage ist fehlgeschlagen. Prüfe API-Schlüssel, Modellzugriff und Anbieterlimits.' });",
-              """const failure = getAiFailure(error, 'Die KI-Anfrage ist fehlgeschlagen. Bitte versuche es später erneut.');
-              return res.status(failure.status).json({ error: failure.message });"""
-          )
-          p.write_text(s)
-          PY
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path('src/lib/api.ts')
-          content = path.read_text()
-          content = content.replace(
+          app = app.replace('<span>OpenAI API-Key</span>', '<span>Google Gemini API-Key</span>')
+          app = app.replace('placeholder="sk-…"', 'placeholder="AIza…"')
+          app = app.replace('API-Key speichern</button>', 'Gemini-Key speichern</button>')
+          app_path.write_text(app)
+
+          # Keep the correct Render address and ensure a previous Supabase URL
+          # saved as an API endpoint is automatically corrected.
+          api_path = Path('src/lib/api.ts')
+          api = api_path.read_text()
+          api = api.replace(
               "(import.meta.env.VITE_API_BASE_URL || '').trim()",
               "(import.meta.env.VITE_API_BASE_URL || 'https://pookalories-backend.onrender.com').trim()"
           )
-          replacement = """export function getApiBaseUrl(): string {
-            const fallback = (import.meta.env.VITE_API_BASE_URL || 'https://pookalories-backend.onrender.com').trim().replace(/\\/+$/, '');
-            try {
-              const saved = localStorage.getItem(API_BASE_KEY)?.trim();
-              if (saved) {
-                const normalized = saved.replace(/\\/+$/, '');
-                if (normalized.toLowerCase().endsWith('.supabase.co')) {
-                  localStorage.setItem(API_BASE_KEY, fallback);
-                  return fallback;
-                }
-                return normalized;
-              }
-            } catch { /* restricted storage */ }
-            return fallback;
-          }"""
-          start = content.index('export function getApiBaseUrl(): string {')
-          end = content.index(chr(10) + '}', start) + 2
-          content = content[:start] + replacement + content[end:]
-          path.write_text(content)
-          render = Path('render.yaml')
-          lines = render.read_text().splitlines()
-          updated = []
-          skip = False
-          for line in lines:
-              if skip:
-                  skip = False
-                  continue
-              stripped = line.strip()
-              if stripped == 'name: pookalories':
-                  updated.append('    name: pookalories-backend')
-              elif stripped.startswith('buildCommand:'):
-                  updated.append('    buildCommand: npm install --include=dev && npm run build')
-              elif stripped == '- key: GROQ_API_KEY':
-                  skip = True
-              else:
-                  updated.append(line)
-                  if stripped == 'value: production' and len(updated) >= 2 and updated[-2].strip() == '- key: NODE_ENV':
-                      updated.append('      - key: CORS_ORIGIN')
-                      updated.append('        value: https://eliahpohland-blip.github.io')
-          render.write_text(chr(10).join(updated) + chr(10))
+          fallback = "(import.meta.env.VITE_API_BASE_URL || 'https://pookalories-backend.onrender.com').trim().replace(/\\/+$/, '')"
+          replacement = [
+              "export function getApiBaseUrl(): string {",
+              "  const fallback = " + fallback + ";",
+              "  try {",
+              "    const saved = localStorage.getItem(API_BASE_KEY)?.trim();",
+              "    if (saved) {",
+              "      const normalized = saved.replace(/\\/+$/, '');",
+              "      if (normalized.toLowerCase().endsWith('.supabase.co')) { localStorage.setItem(API_BASE_KEY, fallback); return fallback; }",
+              "      return normalized;",
+              "    }",
+              "  } catch { /* restricted storage */ }",
+              "  return fallback;",
+              "}"
+          ].join(nl)
+          a = api.index('export function getApiBaseUrl(): string {')
+          b = api.index(nl + '}', a) + 2
+          api = api[:a] + replacement + api[b:]
+          api_path.write_text(api)
+
+          # Blueprint settings match the live Render service; don't require
+          # any server-side AI key because every user provides their own.
+          render_path = Path('render.yaml')
+          if render_path.exists():
+              lines = render_path.read_text().splitlines()
+              updated = []
+              skip = False
+              for line in lines:
+                  stripped = line.strip()
+                  if skip:
+                      skip = False
+                      continue
+                  if stripped == 'name: pookalories':
+                      updated.append('    name: pookalories-backend')
+                  elif stripped.startswith('buildCommand:'):
+                      updated.append('    buildCommand: npm install --include=dev && npm run build')
+                  elif stripped == '- key: GROQ_API_KEY':
+                      skip = True
+                  else:
+                      updated.append(line)
+                      if stripped == 'value: production' and len(updated) >= 2 and updated[-2].strip() == '- key: NODE_ENV':
+                          updated.append('      - key: CORS_ORIGIN')
+                          updated.append('        value: https://eliahpohland-blip.github.io')
+              render_path.write_text(nl.join(updated) + nl)
           PY
       - name: Publish Render deployment source
         env:
