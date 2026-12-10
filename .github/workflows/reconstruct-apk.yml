@@ -298,7 +298,7 @@ jobs:
               ''
           ]
           request_block = nl.join(request_block_lines) + nl
-          server = server.slice(0, request_start) + request_block + server.slice(limiter_start);
+          server = server[:request_start] + request_block + server[limiter_start:];
 
           # Health reports the per-user-key setup; no shared provider key is needed.
           hs = server.index("app.get('/api/health'")
