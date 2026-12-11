@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.8.0"
+package["version"] = "0.8.1"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -24,9 +24,9 @@ deps["barcode-detector"] = "^3.2.5"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
 
 # Reusable capture controls: photo picker, speech recognition and live barcode scanner.
-component = r'''import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+component = r'''import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
+import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { Camera, Mic, MicOff, ScanBarcode, X } from 'lucide-react';
 
@@ -50,59 +50,127 @@ type BrowserSpeechRecognition = {
   stop: () => void;
 };
 
+const productBarcodeFormats = [
+  BarcodeFormat.Ean8,
+  BarcodeFormat.Ean13,
+  BarcodeFormat.UpcA,
+  BarcodeFormat.UpcE,
+  BarcodeFormat.Code128,
+];
+
+function getProductBarcode(barcodes: Array<{ rawValue?: string; displayValue?: string }>): string | undefined {
+  return barcodes
+    .map(item => String(item.rawValue || item.displayValue || '').trim())
+    .find(value => /^\d{8,14}$/.test(value));
+}
+
 export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', className = 'capture-tool-button' }: BarcodeScannerButtonProps) {
-  const [active, setActive] = useState(false);
+  const [webActive, setWebActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const listenerRef = useRef<ListenerHandle | null>(null);
   const finishedRef = useRef(false);
 
-  async function finish(code?: string) {
+  async function ensureGoogleScannerModule() {
+    const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+    if (available) return;
+
+    setStatus('Google Barcode-Scanner wird einmalig geladen …');
+    await new Promise<void>((resolve, reject) => {
+      let listener: ListenerHandle | null = null;
+      let timeoutId = 0;
+      let settled = false;
+
+      const settle = (cause?: Error) => {
+        if (settled) return;
+        settled = true;
+        if (timeoutId) window.clearTimeout(timeoutId);
+        if (listener) void listener.remove().catch(() => undefined);
+        if (cause) reject(cause);
+        else resolve();
+      };
+
+      void (async () => {
+        try {
+          listener = await BarcodeScanner.addListener('googleBarcodeScannerModuleInstallProgress', event => {
+            if (event.state === 4) settle();
+            else if (event.state === 3 || event.state === 5) {
+              settle(new Error('Google Play konnte das Scanner-Modul nicht installieren. Prüfe deine Internetverbindung und versuche es erneut.'));
+            } else {
+              setStatus('Scanner-Modul wird geladen … ' + Math.round(event.progress || 0) + '%');
+            }
+          });
+          timeoutId = window.setTimeout(
+            () => settle(new Error('Das Scanner-Modul wird nicht rechtzeitig geladen. Bitte prüfe Google Play-Dienste und versuche es erneut.')),
+            90000,
+          );
+          await BarcodeScanner.installGoogleBarcodeScannerModule();
+        } catch (cause) {
+          settle(cause instanceof Error ? cause : new Error('Das Google-Scanner-Modul konnte nicht geladen werden.'));
+        }
+      })();
+    });
+    const check = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+    if (!check.available) throw new Error('Das Google-Scanner-Modul ist noch nicht verfügbar. Bitte versuche es erneut.');
+  }
+
+  async function stopWebScanner(code?: string) {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    setActive(false);
-    document.body.classList.remove('barcode-scanner-active');
+    setWebActive(false);
     const listener = listenerRef.current;
     listenerRef.current = null;
     try { await listener?.remove(); } catch { /* Listener may already be detached. */ }
-    try { await BarcodeScanner.stopScan(); } catch { /* Scanner may not have started. */ }
+    try { await BarcodeScanner.stopScan(); } catch { /* Scanner may already have stopped. */ }
     if (code) onDetected(code);
   }
 
   async function start() {
-    if (busy || active) return;
+    if (busy || webActive) return;
     setBusy(true);
     setError('');
+    setStatus('');
     finishedRef.current = false;
+
     try {
       const support = await BarcodeScanner.isSupported();
       if (!support.supported) {
-        throw new Error('Live-Scannen wird auf diesem Gerät oder Browser nicht unterstützt. Du kannst den Barcode manuell eingeben.');
+        throw new Error('Auf diesem Gerät wurde keine kompatible Kamera gefunden. Du kannst den Barcode manuell eingeben.');
       }
+
       if (Capacitor.isNativePlatform()) {
-        let permission = await BarcodeScanner.checkPermissions();
-        if (permission.camera !== 'granted') permission = await BarcodeScanner.requestPermissions();
-        if (permission.camera !== 'granted') {
-          throw new Error('Der Kamerazugriff wurde nicht freigegeben. Du kannst ihn in den App-Einstellungen erlauben.');
-        }
+        // Native Android/iOS uses Google's/Apple's ready-made scanner UI.
+        // This keeps the camera outside the WebView, so page backgrounds cannot cover it.
+        if (Capacitor.getPlatform() === 'android') await ensureGoogleScannerModule();
+        const result = await BarcodeScanner.scan({ formats: productBarcodeFormats });
+        const code = getProductBarcode(result.barcodes);
+        if (code) onDetected(code);
+        else setStatus('Kein Produkt-Barcode erkannt. Bitte versuche es erneut.');
+        return;
       }
-      document.body.classList.add('barcode-scanner-active');
-      setActive(true);
-      listenerRef.current = await BarcodeScanner.addListener('barcodesScanned', async event => {
-        const code = event.barcodes
-          .map(item => String(item.rawValue || item.displayValue || '').trim())
-          .find(value => /^\d{8,14}$/.test(value));
-        if (code) await finish(code);
+
+      // On the web the plugin needs an explicit video element (available since 7.1).
+      // The camera is rendered inside this visible element instead of behind the WebView.
+      setWebActive(true);
+      await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+      const video = videoRef.current;
+      if (!video) throw new Error('Die Kamera-Vorschau konnte nicht vorbereitet werden. Bitte versuche es erneut.');
+
+      listenerRef.current = await BarcodeScanner.addListener('barcodesScanned', event => {
+        const code = getProductBarcode(event.barcodes);
+        if (code) void stopWebScanner(code);
       });
-      await BarcodeScanner.startScan();
+      await BarcodeScanner.startScan({ videoElement: video, formats: productBarcodeFormats });
     } catch (cause) {
-      document.body.classList.remove('barcode-scanner-active');
-      setActive(false);
-      const listener = listenerRef.current;
-      listenerRef.current = null;
-      try { await listener?.remove(); } catch { /* ignore cleanup errors */ }
-      try { await BarcodeScanner.stopScan(); } catch { /* ignore cleanup errors */ }
-      finishedRef.current = true;
+      if (!Capacitor.isNativePlatform()) {
+        const listener = listenerRef.current;
+        listenerRef.current = null;
+        try { await listener?.remove(); } catch { /* ignore cleanup errors */ }
+        try { await BarcodeScanner.stopScan(); } catch { /* ignore cleanup errors */ }
+        setWebActive(false);
+      }
       setError(cause instanceof Error ? cause.message : 'Der Barcode-Scanner konnte nicht gestartet werden.');
     } finally {
       setBusy(false);
@@ -111,23 +179,25 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
 
   useEffect(() => () => {
     finishedRef.current = true;
-    document.body.classList.remove('barcode-scanner-active');
     const listener = listenerRef.current;
     listenerRef.current = null;
     if (listener) void listener.remove().catch(() => undefined);
-    void BarcodeScanner.stopScan().catch(() => undefined);
+    if (!Capacitor.isNativePlatform()) void BarcodeScanner.stopScan().catch(() => undefined);
   }, []);
 
   return <>
-    <button type="button" className={className} onClick={() => void start()} disabled={busy || active}>
-      <ScanBarcode size={16}/> {busy ? 'Kamera startet …' : active ? 'Scanner aktiv' : label}
+    <button type="button" className={className} onClick={() => void (webActive ? stopWebScanner() : start())} disabled={busy}>
+      <ScanBarcode size={16}/> {busy ? 'Kamera startet …' : webActive ? 'Scanner schließen' : label}
     </button>
+    {status && <small className="capture-tool-note" role="status">{status}</small>}
     {error && <small className="capture-tool-error" role="status">{error}</small>}
-    {active && <div className="barcode-scanner-modal" role="dialog" aria-modal="true" aria-label="Barcode scannen">
+    {webActive && <div className="barcode-scanner-modal" role="dialog" aria-modal="true" aria-label="Barcode scannen">
+      <video ref={videoRef} className="barcode-scanner-video" autoPlay muted playsInline aria-label="Live-Kamerabild"/>
+      <div className="barcode-scanner-shade"/>
       <div className="barcode-scanner-panel">
+        <div className="barcode-scanner-header"><b>Barcode scannen</b><span>Richte den Barcode in der Mitte aus.</span></div>
         <div className="barcode-scanner-frame"><i/><i/><i/><i/></div>
-        <p>Halte den Produkt-Barcode ruhig in den Rahmen.</p>
-        <button type="button" onClick={() => void finish()}><X size={17}/> Scanner schließen</button>
+        <button type="button" onClick={() => void stopWebScanner()}><X size={17}/> Scanner schließen</button>
       </div>
     </div>}
   </>;
@@ -239,7 +309,7 @@ export default function MealCaptureTools({ currentText, onDictatedText, onPhotoS
     void Promise.all(listeners.map(listener => listener.remove().catch(() => undefined)));
   }, []);
 
-  function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
+  function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (file) onPhotoSelected(file);
     event.target.value = '';
@@ -248,7 +318,7 @@ export default function MealCaptureTools({ currentText, onDictatedText, onPhotoS
   return <div className="meal-capture-tools">
     <label className="capture-tool-button photo-capture-button">
       <Camera size={16}/> Foto analysieren
-      <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={handlePhotoChange}/>
+      <input type="file" accept="image/*" capture="environment" onChange={handlePhotoChange}/>
     </label>
     <button type="button" className={'capture-tool-button ' + (listening ? 'is-listening' : '')} onClick={() => void (listening ? stopDictation() : startDictation())}>
       {listening ? <MicOff size={16}/> : <Mic size={16}/>} {listening ? 'Diktat stoppen' : 'Diktieren'}
@@ -566,7 +636,7 @@ server_path.write_text(server)
 # Add accessible capture/scanner styles.
 styles = r'''
 
-/* Photo, voice and live barcode capture. */
+/* Photo, voice and explicit-video barcode capture. */
 .meal-capture-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .capture-tool-button{min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--text);font:inherit;font-size:11px;font-weight:800;cursor:pointer;transition:transform .16s ease,background-color .18s ease,border-color .18s ease}
 .capture-tool-button:hover{border-color:var(--purple2);background:var(--purple-soft)}
@@ -582,23 +652,23 @@ styles = r'''
 .meal-photo-preview b{font-size:11px}
 .meal-photo-preview span{font-size:10px;color:var(--muted);line-height:1.45}
 .barcode-line .secondary-button{flex:0 0 auto}
-.barcode-scanner-modal{position:fixed;inset:0;z-index:10000;display:grid;align-items:end;justify-items:center;padding:24px max(20px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:linear-gradient(180deg,rgba(0,0,0,.08),rgba(0,0,0,.54));color:#fff;visibility:visible!important}
-.barcode-scanner-panel{width:min(440px,100%);display:grid;justify-items:center;gap:17px;text-align:center}
-.barcode-scanner-frame{position:relative;width:min(82vw,360px);height:145px;border:2px solid rgba(255,255,255,.92);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.16),0 0 28px rgba(255,255,255,.18)}
+.barcode-scanner-modal{position:fixed;inset:0;z-index:10000;display:block;overflow:hidden;background:#050609;color:#fff}
+.barcode-scanner-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#050609}
+.barcode-scanner-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.60),transparent 28%,transparent 62%,rgba(0,0,0,.68))}
+.barcode-scanner-panel{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:18px;padding:calc(24px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))}
+.barcode-scanner-header{display:grid;justify-items:center;gap:6px;text-align:center;text-shadow:0 1px 5px #000}
+.barcode-scanner-header b{font-size:17px}
+.barcode-scanner-header span{font-size:12px;color:rgba(255,255,255,.9)}
+.barcode-scanner-frame{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);width:min(82vw,360px);height:145px;border:2px solid rgba(255,255,255,.95);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.14),0 0 28px rgba(255,255,255,.18)}
 .barcode-scanner-frame i{position:absolute;width:22px;height:22px;border-color:#a78bfa;border-style:solid}
 .barcode-scanner-frame i:nth-child(1){top:-3px;left:-3px;border-width:4px 0 0 4px;border-top-left-radius:15px}
 .barcode-scanner-frame i:nth-child(2){top:-3px;right:-3px;border-width:4px 4px 0 0;border-top-right-radius:15px}
 .barcode-scanner-frame i:nth-child(3){bottom:-3px;left:-3px;border-width:0 0 4px 4px;border-bottom-left-radius:15px}
 .barcode-scanner-frame i:nth-child(4){right:-3px;bottom:-3px;border-width:0 4px 4px 0;border-bottom-right-radius:15px}
-.barcode-scanner-panel p{margin:0;font-size:13px;font-weight:750;text-shadow:0 1px 5px #000}
-.barcode-scanner-panel>button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;border:1px solid rgba(255,255,255,.5);border-radius:12px;background:rgba(20,20,25,.75);color:white;font:inherit;font-size:12px;font-weight:800}
-body.barcode-scanner-active{visibility:hidden;background:transparent!important}
-body.barcode-scanner-active .barcode-scanner-modal,body.barcode-scanner-active .barcode-scanner-modal *{visibility:visible!important}
-body.barcode-scanner-active .barcode-scanner-modal{background:transparent!important}
+.barcode-scanner-panel>button{min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;border:1px solid rgba(255,255,255,.58);border-radius:13px;background:rgba(18,18,24,.82);color:white;font:inherit;font-size:12px;font-weight:800}
 @media(max-width:640px){
  .meal-capture-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .capture-tool-button{width:100%;min-height:43px;padding:9px 7px;font-size:10px}
- .meal-capture-tools .barcode-scanner-modal{grid-column:1/-1}
  .barcode-line .secondary-button{width:100%}
  .barcode-line{gap:8px}
  .meal-photo-preview{align-items:flex-start}
