@@ -54,8 +54,8 @@ jobs:
         run: |
           set -euo pipefail
           APP_VERSION="$(node -p "require('./package.json').version")"
-          OTA_VERSION="\${APP_VERSION}-live.\${GITHUB_RUN_NUMBER}"
-          BUNDLE_NAME="pookalories-\${OTA_VERSION}"
+          OTA_VERSION="${APP_VERSION}-live.${GITHUB_RUN_NUMBER}"
+          BUNDLE_NAME="pookalories-${OTA_VERSION}"
           npx --yes @capgo/cli@latest bundle zip de.pookalories.app --path ./dist --bundle "$OTA_VERSION" --name "$BUNDLE_NAME" --json
           BUNDLE_PATH="$(find . -maxdepth 2 -type f -name "$BUNDLE_NAME.zip" -not -path "./node_modules/*" -print -quit)"
           if [ -z "$BUNDLE_PATH" ]; then
@@ -76,11 +76,11 @@ jobs:
 
       - name: Write update manifest
         env:
-          APP_VERSION: \${{ steps.bundle.outputs.app_version }}
-          OTA_VERSION: \${{ steps.bundle.outputs.ota_version }}
-          BUNDLE_NAME: \${{ steps.bundle.outputs.bundle_name }}
-          RELEASE_NOTES: \${{ inputs.release_notes }}
-          MANDATORY: \${{ inputs.mandatory }}
+          APP_VERSION: ${{ steps.bundle.outputs.app_version }}
+          OTA_VERSION: ${{ steps.bundle.outputs.ota_version }}
+          BUNDLE_NAME: ${{ steps.bundle.outputs.bundle_name }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          MANDATORY: ${{ inputs.mandatory }}
         run: |
           node --input-type=module - <<'NODE'
           import fs from 'node:fs';
@@ -111,7 +111,7 @@ jobs:
       - name: Publish web app and live update bundle
         uses: peaceiris/actions-gh-pages@v4
         with:
-          github_token: \${{ secrets.GITHUB_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
           publish_dir: ./dist
           force_orphan: true
@@ -119,6 +119,6 @@ jobs:
       - name: Summarize deployment
         run: |
           echo "## Pookalories Live Update veröffentlicht" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Web-Bundle: \${{ steps.bundle.outputs.ota_version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Web-Bundle: ${{ steps.bundle.outputs.ota_version }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Manifest: https://pookalories.github.io/Pookalories/ota/latest.json" >> "$GITHUB_STEP_SUMMARY"
           echo "- APK-Neuinstallation: nicht erforderlich" >> "$GITHUB_STEP_SUMMARY"
