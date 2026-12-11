@@ -24,7 +24,7 @@ deps["barcode-detector"] = "^3.2.5"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
 
 # Reusable capture controls: photo picker, speech recognition and live barcode scanner.
-component = r'''import { useEffect, useRef, useState } from 'react';
+component = r'''import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
@@ -232,7 +232,7 @@ export default function MealCaptureTools({ currentText, onDictatedText, onPhotoS
     void Promise.all(listeners.map(listener => listener.remove().catch(() => undefined)));
   }, []);
 
-  function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
+  function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (file) onPhotoSelected(file);
     event.target.value = '';
@@ -311,7 +311,7 @@ export async function prepareMealPhoto(file: File): Promise<PreparedMealPhoto> {
 
 # Wire capture controls into the diary and foods search.
 app = app_path.read_text()
-app = replace_once(app, "import { App as CapacitorApp } from '@capacitor/app';\n", "import { App as CapacitorApp } from '@capacitor/app';\nimport { Capacitor } from '@capacitor/core';\nimport MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';\nimport { prepareMealPhoto } from './lib/mealPhoto';\nimport 'barcode-detector/polyfill';\n", "App imports")
+app = replace_once(app, "import { App as CapacitorApp } from '@capacitor/app';\n", "import { App as CapacitorApp } from '@capacitor/app';\nimport MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';\nimport { prepareMealPhoto } from './lib/mealPhoto';\nimport 'barcode-detector/polyfill';\n", "App imports")
 
 app = replace_once(app, "  const [mealSuggestionLookups, setMealSuggestionLookups] = useState<Record<string, MealSuggestionLookup>>({});\n", "  const [mealSuggestionLookups, setMealSuggestionLookups] = useState<Record<string, MealSuggestionLookup>>({});\n  const [mealPhotoPreview, setMealPhotoPreview] = useState('');\n", "photo state")
 
