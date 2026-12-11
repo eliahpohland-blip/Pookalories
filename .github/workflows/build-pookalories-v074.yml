@@ -1,4 +1,4 @@
-name: Build and publish Pookalories 0.10.4
+name: Build and publish Pookalories 0.10.5
 
 on:
   push:
@@ -73,7 +73,7 @@ jobs:
       - name: Apply photo, barcode and dictation features
         run: |
           python3 build-input/apply-camera-features.py pookalories-app
-          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.10.4') process.exit(1); console.log('Building Pookalories '+p.version)"
+          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.10.5') process.exit(1); console.log('Building Pookalories '+p.version)"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -94,6 +94,10 @@ jobs:
         working-directory: pookalories-app
         run: npm run test:meal-parser
 
+      - name: Generate Pookie icon and PWA assets
+        working-directory: pookalories-app
+        run: npx capacitor-assets generate --pwa --iconBackgroundColor '#8B5CE6' --iconBackgroundColorDark '#6331B5' --splashBackgroundColor '#F7F1FF' --splashBackgroundColorDark '#211A30'
+
       - name: Build web app for Android container
         working-directory: pookalories-app
         run: npm run build
@@ -101,6 +105,10 @@ jobs:
       - name: Generate Android project
         working-directory: pookalories-app
         run: npx cap add android
+
+      - name: Generate Android launcher and adaptive icons
+        working-directory: pookalories-app
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#8B5CE6' --iconBackgroundColorDark '#6331B5' --splashBackgroundColor '#F7F1FF' --splashBackgroundColorDark '#211A30'
 
       - name: Set Android app version and register OAuth deep link
         working-directory: pookalories-app
@@ -112,8 +120,8 @@ jobs:
 
           gradle = Path('android/app/build.gradle')
           text = gradle.read_text()
-          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 914', text, count=1)
-          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.10.4"', text, count=1)
+          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 915', text, count=1)
+          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.10.5"', text, count=1)
           if not code_count or not name_count:
               raise SystemExit('Could not set Android versionCode/versionName')
           gradle.write_text(text)
@@ -163,7 +171,7 @@ jobs:
               ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.BROWSABLE'})
               ET.SubElement(intent_filter, 'data', {android + 'scheme': 'pookalories', android + 'host': 'auth', android + 'path': '/callback'})
           tree.write(path, encoding='utf-8', xml_declaration=True)
-          print('Android version set to 0.10.4; OAuth deep link registered')
+          print('Android version set to 0.10.5; OAuth deep link registered')
           PY
 
       - name: Add Android camera permission for live barcode scanning
@@ -288,7 +296,7 @@ jobs:
       - name: Upload installable Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.10.4-Android-APK
+          name: Pookalories-0.10.5-Android-APK
           path: pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -296,7 +304,7 @@ jobs:
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.10.4-Web-Build
+          name: Pookalories-0.10.5-Web-Build
           path: pookalories-app/dist
           if-no-files-found: error
           retention-days: 30
