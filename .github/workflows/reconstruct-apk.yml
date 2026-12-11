@@ -1080,6 +1080,378 @@ jobs:
               css_path.write_text(css)
           print('Responsive gap makers and breakpoints applied')
           PY
+      - name: Stabilize Open Food Facts and enforce Google Gemini
+        working-directory: pookalories-app
+        run: |
+          npm pkg delete dependencies.openai
+          python3 - <<'PY'
+          from pathlib import Path
+
+          off_client = r"""import type { FoodProduct } from '../types';
+          import { apiUrl } from './api';
+
+          type OffProduct = {
+            code?: string;
+            product_name?: string;
+            product_name_de?: string;
+            brands?: string;
+            nutriments?: Record<string, number | string | undefined>;
+          };
+
+          type OffSearchResponse = { products?: OffProduct[]; stale?: boolean; error?: string };
+          type OffBarcodeResponse = { status?: number; product?: OffProduct; stale?: boolean; error?: string };
+
+          const searchCache = new Map<string, { expiresAt: number; foods: FoodProduct[] }>();
+          const barcodeCache = new Map<string, { expiresAt: number; food: FoodProduct }>();
+          const pending = new Map<string, Promise<unknown>>();
+          const SEARCH_CACHE_MS = 5 * 60 * 1000;
+          const BARCODE_CACHE_MS = 24 * 60 * 60 * 1000;
+
+          function numberOrZero(value: unknown): number {
+            const n = Number(value ?? 0);
+            return Number.isFinite(n) ? n : 0;
+          }
+
+          function fromOff(product: OffProduct): FoodProduct | null {
+            const n = product.nutriments ?? {};
+            let energy = n['energy-kcal_100g'] != null ? numberOrZero(n['energy-kcal_100g']) : null;
+            if (energy == null && n['energy_100g'] != null) energy = numberOrZero(n['energy_100g']) / 4.184;
+            const name = product.product_name_de || product.product_name;
+            if (!name || energy == null || !Number.isFinite(energy)) return null;
+            const nutrientCount = ['proteins_100g', 'carbohydrates_100g', 'fat_100g'].filter(k => n[k] != null).length;
+            return {
+              source: 'open-food-facts',
+              sourceId: product.code,
+              barcode: product.code,
+              name,
+              brand: product.brands,
+              kcalPer100g: Math.max(0, energy),
+              proteinPer100g: numberOrZero(n.proteins_100g),
+              carbsPer100g: numberOrZero(n.carbohydrates_100g),
+              fatPer100g: numberOrZero(n.fat_100g),
+              fiberPer100g: numberOrZero(n.fiber_100g),
+              dataQuality: nutrientCount === 3 ? 'high' : nutrientCount > 0 ? 'medium' : 'low',
+              updatedAt: new Date().toISOString(),
+            };
+          }
+
+          async function requestOff<T>(path: string, key: string): Promise<T> {
+            const existing = pending.get(key);
+            if (existing) return existing as Promise<T>;
+            const request = (async () => {
+              const response = await fetch(apiUrl(path), {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+              });
+              const data = await response.json().catch(() => ({})) as T & { error?: string };
+              if (!response.ok) {
+                if (response.status === 429 || response.status === 503 || response.status === 504) {
+                  throw new Error(data.error || 'Open Food Facts ist gerade ausgelastet. Bitte versuche es in einem Moment erneut.');
+                }
+                throw new Error(data.error || 'Die Open-Food-Facts-Abfrage ist fehlgeschlagen.');
+              }
+              return data;
+            })();
+            pending.set(key, request);
+            try { return await request; }
+            finally { pending.delete(key); }
+          }
+
+          export async function searchOpenFoodFacts(query: string): Promise<FoodProduct[]> {
+            const normalized = query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+            if (normalized.length < 2) return [];
+            const cached = searchCache.get(normalized);
+            if (cached && cached.expiresAt > Date.now()) return cached.foods;
+            const params = new URLSearchParams({ q: normalized });
+            const data = await requestOff<OffSearchResponse>(
+              '/api/foods/search?' + params.toString(),
+              'search:' + normalized,
+            );
+            const foods = (data.products ?? []).map(fromOff).filter((x): x is FoodProduct => x !== null);
+            searchCache.set(normalized, { expiresAt: Date.now() + SEARCH_CACHE_MS, foods });
+            if (searchCache.size > 120) {
+              const first = searchCache.keys().next().value;
+              if (first) searchCache.delete(first);
+            }
+            return foods;
+          }
+
+          export async function findOpenFoodFactsBarcode(barcode: string): Promise<FoodProduct> {
+            const normalized = barcode.trim();
+            const cached = barcodeCache.get(normalized);
+            if (cached && cached.expiresAt > Date.now()) return cached.food;
+            const data = await requestOff<OffBarcodeResponse>(
+              '/api/foods/barcode/' + encodeURIComponent(normalized),
+              'barcode:' + normalized,
+            );
+            const food = data.product ? fromOff(data.product) : null;
+            if (data.status !== 1 || !food) {
+              throw new Error(data.error || 'Für diesen Barcode wurde kein Produkt mit Kalorienangaben gefunden.');
+            }
+            barcodeCache.set(normalized, { expiresAt: Date.now() + BARCODE_CACHE_MS, food });
+            if (barcodeCache.size > 500) {
+              const first = barcodeCache.keys().next().value;
+              if (first) barcodeCache.delete(first);
+            }
+            return food;
+          }
+          """
+
+          api_client = r"""const API_BASE_KEY = 'pookalories-api-base-url';
+          export function getApiBaseUrl(): string {
+            const fallback = (import.meta.env.VITE_API_BASE_URL || 'https://pookalories-backend.onrender.com').trim().replace(/\/+$/, '');
+            try {
+              const saved = localStorage.getItem(API_BASE_KEY)?.trim();
+              if (saved) {
+                const normalized = saved.replace(/\/+$/, '');
+                if (normalized.toLowerCase().endsWith('.supabase.co')) { localStorage.setItem(API_BASE_KEY, fallback); return fallback; }
+                return normalized;
+              }
+            } catch { /* restricted storage */ }
+            return fallback;
+          }
+          export function setApiBaseUrl(value: string): void {
+            const normalized = value.trim().replace(/\/+$/, '');
+            if (normalized) localStorage.setItem(API_BASE_KEY, normalized); else localStorage.removeItem(API_BASE_KEY);
+          }
+          export function apiUrl(path: string): string {
+            const base = getApiBaseUrl();
+            return base + (path.startsWith('/') ? path : '/' + path);
+          }
+
+          const AI_KEY_STORAGE = 'pookalories-personal-ai-key';
+          const AI_KEY_NOTICE = 'pookalories-ai-key-migration-notice';
+
+          function isGeminiApiKey(key: string): boolean {
+            return /^AIza[A-Za-z0-9_-]{20,}$/.test(key) || (key.startsWith('AQ.') && key.length >= 20);
+          }
+
+          export function getAiApiKey(): string {
+            try {
+              const key = localStorage.getItem(AI_KEY_STORAGE) ?? '';
+              if (key && !isGeminiApiKey(key)) {
+                localStorage.removeItem(AI_KEY_STORAGE);
+                localStorage.setItem(AI_KEY_NOTICE, 'Ein alter OpenAI-Schlüssel wurde erkannt und entfernt. Pookalories verwendet Google Gemini. Bitte füge hier deinen Gemini-Key aus Google AI Studio ein.');
+                return '';
+              }
+              return key;
+            } catch { return ''; }
+          }
+
+          export function setAiApiKey(value: string): void {
+            const key = value.trim();
+            if (key && !isGeminiApiKey(key)) {
+              throw new Error('Das ist kein Google-Gemini-API-Key. Bitte verwende einen Schlüssel aus Google AI Studio (beginnend mit AIza oder AQ.). OpenAI-Schlüssel werden nicht unterstützt.');
+            }
+            try {
+              if (key) localStorage.setItem(AI_KEY_STORAGE, key);
+              else localStorage.removeItem(AI_KEY_STORAGE);
+              localStorage.removeItem(AI_KEY_NOTICE);
+            } catch { throw new Error('Der API-Key konnte nicht lokal gespeichert werden.'); }
+          }
+
+          export function aiRequestHeaders(): Record<string, string> {
+            const key = getAiApiKey();
+            return key ? { 'x-pookalories-api-key': key } : {};
+          }
+          """
+
+          Path('src/lib/openFoodFacts.ts').write_text(off_client)
+          Path('src/lib/api.ts').write_text(api_client)
+
+          server_path = Path('server/index.js')
+          server = server_path.read_text()
+          if 'const OFF_USER_AGENT' not in server:
+              off_routes = r"""
+          // Open Food Facts: upstream calls use one cache and conservative queue.
+          // OFF limits search queries to 10/minute/IP and requests a descriptive User-Agent.
+          const OFF_USER_AGENT = 'Pookalories/0.8 (https://github.com/eliahpohland-blip/Pookalories)';
+          const offCache = new Map();
+          let offQueue = Promise.resolve();
+          let offLastRequestAt = 0;
+
+          const offLimiter = rateLimit({
+            windowMs: 60_000,
+            limit: 30,
+            standardHeaders: 'draft-8',
+            legacyHeaders: false,
+            message: { error: 'Zu viele Lebensmittelsuchen in kurzer Zeit. Bitte warte kurz.' },
+          });
+
+          const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+          function parseRetryAfter(response) {
+            const header = response.headers.get('retry-after');
+            if (!header) return 20_000;
+            const seconds = Number(header);
+            if (Number.isFinite(seconds)) return Math.max(1000, Math.min(60_000, seconds * 1000));
+            const date = Date.parse(header);
+            return Number.isFinite(date) ? Math.max(1000, Math.min(60_000, date - Date.now())) : 20_000;
+          }
+
+          function rememberOffResponse(url, data, freshMs, staleMs) {
+            offCache.set(url, {
+              data,
+              expiresAt: Date.now() + freshMs,
+              staleUntil: Date.now() + staleMs,
+            });
+            if (offCache.size > 500) {
+              const oldestKey = offCache.keys().next().value;
+              if (oldestKey) offCache.delete(oldestKey);
+            }
+          }
+
+          function fetchOpenFoodFacts(url, freshMs, staleMs) {
+            const task = offQueue.catch(() => undefined).then(async () => {
+              const initial = offCache.get(url);
+              if (initial && initial.expiresAt > Date.now()) return { data: initial.data, stale: false };
+
+              let lastError;
+              for (let attempt = 0; attempt < 2; attempt += 1) {
+                const waitMs = Math.max(0, 7500 - (Date.now() - offLastRequestAt));
+                if (waitMs > 0) await sleep(waitMs);
+                offLastRequestAt = Date.now();
+
+                try {
+                  const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { Accept: 'application/json', 'User-Agent': OFF_USER_AGENT },
+                    signal: AbortSignal.timeout(20_000),
+                  });
+
+                  if (!response.ok) {
+                    const error = new Error(
+                      response.status === 429 || response.status === 503
+                        ? 'Open Food Facts begrenzt gerade Anfragen. Der Abruf wird kurz pausiert.'
+                        : 'Open Food Facts antwortet mit HTTP ' + response.status + '.',
+                    );
+                    error.status = response.status;
+                    if (attempt === 0 && [429, 502, 503, 504].includes(response.status)) {
+                      await sleep(parseRetryAfter(response));
+                      lastError = error;
+                      continue;
+                    }
+                    throw error;
+                  }
+
+                  const data = await response.json();
+                  rememberOffResponse(url, data, freshMs, staleMs);
+                  return { data, stale: false };
+                } catch (error) {
+                  lastError = error;
+                  if (attempt === 0 && ![429, 502, 503, 504].includes(Number(error?.status || 0))) {
+                    await sleep(4000);
+                  }
+                }
+              }
+
+              const previous = offCache.get(url);
+              if (previous && previous.staleUntil > Date.now()) return { data: previous.data, stale: true };
+              throw lastError || new Error('Open Food Facts ist vorübergehend nicht erreichbar.');
+            });
+
+            offQueue = task.then(() => undefined, () => undefined);
+            return task;
+          }
+
+          app.get('/api/foods/search', offLimiter, async (req, res) => {
+            const query = typeof req.query.q === 'string' ? req.query.q.trim().replace(/\s+/g, ' ') : '';
+            if (query.length < 2 || query.length > 80) {
+              return res.status(400).json({ error: 'Bitte gib einen Suchbegriff mit 2 bis 80 Zeichen ein.' });
+            }
+
+            const params = new URLSearchParams({
+              search_terms: query,
+              search_simple: '1',
+              action: 'process',
+              json: '1',
+              page_size: '20',
+              fields: 'product_name,product_name_de,brands,nutriments,code',
+              lc: 'de',
+              cc: 'de',
+            });
+            const url = 'https://world.openfoodfacts.org/cgi/search.pl?' + params.toString();
+
+            try {
+              const result = await fetchOpenFoodFacts(url, 10 * 60_000, 24 * 60 * 60_000);
+              return res.json({ products: result.data?.products || [], stale: result.stale });
+            } catch (error) {
+              console.error('Open Food Facts search failed:', error?.message || error);
+              return res.status(503).json({
+                error: 'Open Food Facts ist gerade nicht erreichbar oder begrenzt Anfragen. Bitte versuche es gleich erneut.',
+              });
+            }
+          });
+
+          app.get('/api/foods/barcode/:barcode', offLimiter, async (req, res) => {
+            const barcode = String(req.params.barcode || '').trim();
+            if (!/^\d{8,14}$/.test(barcode)) {
+              return res.status(400).json({ error: 'Der Barcode muss aus 8 bis 14 Ziffern bestehen.' });
+            }
+            const fields = 'product_name,product_name_de,brands,nutriments,code';
+            const url = 'https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(barcode) + '.json?fields=' + encodeURIComponent(fields);
+
+            try {
+              const result = await fetchOpenFoodFacts(url, 7 * 24 * 60 * 60_000, 90 * 24 * 60 * 60_000);
+              return res.json({
+                status: result.data?.status || 0,
+                product: result.data?.product || null,
+                stale: result.stale,
+              });
+            } catch (error) {
+              console.error('Open Food Facts barcode lookup failed:', error?.message || error);
+              return res.status(503).json({ error: 'Die Barcode-Datenbank ist gerade nicht erreichbar. Bitte versuche es erneut.' });
+            }
+          });
+
+          """
+              anchor = 'const aiLimiter = rateLimit({'
+              if anchor not in server:
+                raise SystemExit('AI limiter anchor not found in server/index.js')
+              server = server.replace(anchor, off_routes + anchor, 1)
+
+          server = server.replace(
+            "// Use Google's native Gemini endpoint and x-goog-api-key. The OpenAI SDK\n  // sends Authorization: Bearer by default, which is not correct for AQ keys.",
+            "// Use Google's native Gemini generateContent endpoint and x-goog-api-key."
+          )
+          server = server.replace(
+            "res.json({ ok: true, aiConfigured: true, aiProvider: 'Google Gemini', aiModel: personalAiModel, apiKeyMode: 'per-request' });",
+            "res.json({ ok: true, aiConfigured: true, aiProvider: 'Google Gemini', aiModel: personalAiModel, apiKeyMode: 'Google Gemini key per user', acceptsOpenAIKeys: false });"
+          )
+          server_path.write_text(server)
+
+          app_path = Path('src/App.tsx')
+          app = app_path.read_text()
+          app = app.replace(
+            "const [aiKeyDraft, setAiKeyDraft] = useState(aiApiKey);",
+            """const [aiKeyDraft, setAiKeyDraft] = useState(aiApiKey);
+            const [aiKeyMessage, setAiKeyMessage] = useState(() => {
+              try { return localStorage.getItem('pookalories-ai-key-migration-notice') || ''; }
+              catch { return ''; }
+            });"""
+          )
+          app = app.replace(
+            'title="Dein persönlicher KI-Zugang"',
+            'title="Dein persönlicher Google-Gemini-Zugang"'
+          )
+          app = app.replace(
+            "Nutze deinen eigenen Google Gemini API-Key. Gemini bietet ein kostenloses API-Kontingent mit Nutzungsgrenzen.",
+            "Pookalories verwendet ausschließlich Google Gemini – keine OpenAI-API. Gemini bietet ein kostenloses API-Kontingent mit Nutzungsgrenzen."
+          )
+          app = app.replace(
+            '<button className="secondary-button" onClick={() => { onSaveAiApiKey(aiKeyDraft); }}>Gemini-Key speichern</button>',
+            """<button className="secondary-button" onClick={() => {
+              try { onSaveAiApiKey(aiKeyDraft); setAiKeyMessage('Google-Gemini-Key wurde auf diesem Gerät gespeichert.'); }
+              catch (error) { setAiKeyMessage(error instanceof Error ? error.message : 'Der Google-Gemini-Key konnte nicht gespeichert werden.'); }
+            }}>Gemini-Key speichern</button>{aiKeyMessage && <p className="auth-message" role="status">{aiKeyMessage}</p>}"""
+          )
+          app = app.replace(
+            'placeholder="AQ.… oder AIza…" value={aiKeyDraft}',
+            'placeholder="AIza… oder AQ.…" value={aiKeyDraft}'
+          )
+          app_path.write_text(app)
+          print('Open Food Facts proxy/cache and Gemini-only key handling applied')
+          PY
       - name: Validate backend syntax
         working-directory: pookalories-app
         run: node --check server/index.js
