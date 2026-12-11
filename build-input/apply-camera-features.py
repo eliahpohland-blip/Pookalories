@@ -16,15 +16,18 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.10.3"
+package["version"] = "0.10.6"
 deps = package.setdefault("dependencies", {})
 deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
 deps["barcode-detector"] = "^3.2.5"
+deps["@capgo/capacitor-updater"] = "7.53.0"
 dev_deps = package.setdefault("devDependencies", {})
 dev_deps["@types/three"] = "^0.170.0"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
+if package["version"] != "0.10.6" or deps["@capgo/capacitor-updater"] != "7.53.0":
+    raise SystemExit("Android build version guard failed")
 
 # Reusable capture controls: photo picker, speech recognition and live barcode scanner.
 component = r'''import { useEffect, useRef, useState, type ChangeEvent } from 'react';
