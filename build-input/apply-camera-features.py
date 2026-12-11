@@ -763,6 +763,56 @@ app = replace_once(app, "useEffect(() => { if (ready && profile && !recipeIdeas.
 # Write only after all modifications made above and after the earlier welcome screen gate was applied.
 app_path.write_text(app)
 
+
+# Include mascot/shop progression in personal exports and authenticated cloud sync.
+types_path = root / "src/types.ts"
+types = types_path.read_text()
+types = replace_once(types, "export interface ExportPayload {", """export interface CommunityState {
+  coins: number;
+  xp: number;
+  ownedItems: string[];
+  equippedItem: string;
+  dailyScores: Record<string, number>;
+  actions: Record<string, string[]>;
+}
+
+export interface ExportPayload {""", "community state type")
+types = replace_once(types, "  workoutSessions: WorkoutSession[];\n  stepSummaries?: DailyStepSummary[];", "  workoutSessions: WorkoutSession[];\n  communityState?: CommunityState;\n  stepSummaries?: DailyStepSummary[];", "community state export field")
+types_path.write_text(types)
+
+db_path = root / "src/db.ts"
+db = db_path.read_text()
+db = replace_once(db, "import Dexie, { type EntityTable } from 'dexie';", "import Dexie, { type EntityTable } from 'dexie';\nimport { getCommunityState, saveCommunityState, resetCommunityState } from './lib/communityState';", "community state db import")
+db = replace_once(db, "import type { AppPreferences, ChatMessage, DailyStepSummary, DiaryEntry, FoodProduct, Profile, TrainingPlan, TrainingPreferences, WaterEntry, WeightEntry, WorkoutSession } from './types';", "import type { AppPreferences, ChatMessage, CommunityState, DailyStepSummary, DiaryEntry, FoodProduct, Profile, TrainingPlan, TrainingPreferences, WaterEntry, WeightEntry, WorkoutSession } from './types';", "community state type import")
+db = replace_once(db, "const payload = { schemaVersion: 3 as const, exportedAt: now(), profile, preferences, diaryEntries, waterEntries, weightEntries, chatMessages, savedFoods, trainingPreferences, trainingPlan, workoutSessions };", "const payload = { schemaVersion: 3 as const, exportedAt: now(), profile, preferences, diaryEntries, waterEntries, weightEntries, chatMessages, savedFoods, trainingPreferences, trainingPlan, workoutSessions, communityState: getCommunityState() };", "community state export")
+db = replace_once(db, "trainingPlan: TrainingPlan | null; workoutSessions: WorkoutSession[]; stepSummaries: DailyStepSummary[];", "trainingPlan: TrainingPlan | null; workoutSessions: WorkoutSession[]; communityState: CommunityState; stepSummaries: DailyStepSummary[];", "community state import shape")
+db = replace_once(db, """    });
+  } finally {
+    suppressCloudChangeEvents--;
+  }
+}
+
+export async function resetAllData()""", """    });
+    if (data.communityState) saveCommunityState(data.communityState, false);
+    else resetCommunityState();
+  } finally {
+    suppressCloudChangeEvents--;
+  }
+}
+
+export async function resetAllData()""", "restore community state")
+db = replace_once(db, """    await initializeDatabase();
+  } finally {
+    suppressCloudChangeEvents--;
+  }
+}""", """    await initializeDatabase();
+    resetCommunityState();
+  } finally {
+    suppressCloudChangeEvents--;
+  }
+}""", "reset community state")
+db_path.write_text(db)
+
 community_state_file = root / "src/lib/communityState.ts"
 community_state_file.parent.mkdir(parents=True, exist_ok=True)
 community_state_file.write_text(r'''import type { CommunityState } from '../types';
@@ -796,9 +846,9 @@ export function getCommunityState(): CommunityState {
   }
 }
 
-export function saveCommunityState(state: CommunityState): void {
+export function saveCommunityState(state: CommunityState, announceChange = true): void {
   try { localStorage.setItem(COMMUNITY_STORAGE_KEY, JSON.stringify(state)); } catch { /* local session remains usable */ }
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('pookalories:data-changed'));
+  if (announceChange && typeof window !== 'undefined') window.dispatchEvent(new Event('pookalories:data-changed'));
 }
 
 export function markCommunityAction(date: string, action: string): void {
@@ -1424,4 +1474,10 @@ styles = r'''
 '''
 styles_path.write_text(styles_path.read_text() + styles)
 
-print('Applied Pookalories 0.8.0 photo meal recognition, live barcode scanning and speech dictation.')
+
+migration_source = Path(__file__).resolve().parent / "community-social.sql"
+migration_target = root / "supabase/migrations/20261211_community_social.sql"
+migration_target.parent.mkdir(parents=True, exist_ok=True)
+migration_target.write_text(migration_source.read_text())
+
+print('Applied Pookalories 0.9.0 community, recipe rotation, photo, barcode and dictation features.')
