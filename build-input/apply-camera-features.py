@@ -3610,7 +3610,6 @@ export default function LiveUpdateManager() {
   const [currentWebVersion, setCurrentWebVersion] = useState('');
   const [progress, setProgress] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
-  const [dismissedVersion, setDismissedVersion] = useState('');
   const listenerRef = useRef<{ remove: () => Promise<void> } | null>(null);
 
   useEffect(() => {
@@ -3655,7 +3654,7 @@ export default function LiveUpdateManager() {
           setState('available');
           return;
         }
-        if (nativeIsRequired) {
+        if (nativeIsRequired && native?.apkUrl) {
           setErrorMessage('Diese App-Version wird nicht mehr unterstützt. Bitte aktualisiere Pookalories.');
           setState('native');
           return;
@@ -3681,7 +3680,7 @@ export default function LiveUpdateManager() {
 
   const webRelease = manifest?.web;
   const nativeRelease = manifest?.android;
-  const isMandatory = state === 'native' && Boolean(nativeRelease?.mandatory || nativeRelease?.minVersion);
+  const isMandatory = state === 'native' && Boolean(nativeRelease?.mandatory || (nativeRelease?.minVersion && compareVersions(appVersion, nativeRelease.minVersion) < 0));
 
   async function installWebUpdate() {
     if (!webRelease?.url || !webRelease.version || state === 'downloading') return;
