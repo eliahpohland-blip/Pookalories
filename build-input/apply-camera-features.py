@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.4"
+package["version"] = "0.9.5"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -1644,9 +1644,80 @@ friends = replace_once(
 )
 friends_path.write_text(friends)
 
+# Reduce false Open Food Facts timeouts during diary ingredient lookup.
+# The client timeout must cover the backend queue plus its bounded upstream retry.
+off_client_path = root / "src/lib/openFoodFacts.ts"
+off_client = off_client_path.read_text()
+off_client = replace_once(
+    off_client,
+    "signal: AbortSignal.timeout(18_000),",
+    "signal: AbortSignal.timeout(45_000),",
+    "Open Food Facts client timeout",
+)
+off_client_path.write_text(off_client)
+
+off_server_path = root / "server/index.js"
+off_server = off_server_path.read_text()
+off_server = replace_once(
+    off_server,
+    "let offLastRequestAt = 0;",
+    "let offLastRequestAt = 0;\nconst offPending = new Map();",
+    "Open Food Facts request coalescing map",
+)
+off_server = replace_once(
+    off_server,
+    "Math.max(0, 7500 - (Date.now() - offLastRequestAt))",
+    "Math.max(0, 6500 - (Date.now() - offLastRequestAt))",
+    "Open Food Facts request spacing",
+)
+off_server = replace_once(
+    off_server,
+    "signal: AbortSignal.timeout(20_000),",
+    "signal: AbortSignal.timeout(15_000),",
+    "Open Food Facts upstream timeout",
+)
+off_server = replace_once(
+    off_server,
+    "await sleep(4000);",
+    "await sleep(1500);",
+    "Open Food Facts retry backoff",
+)
+off_server = replace_once(
+    off_server,
+    "if (attempt === 0 && [429, 502, 503, 504].includes(response.status)) {",
+    "if (attempt === 0 && [502, 503, 504].includes(response.status)) {",
+    "Do not wait through an upstream rate-limit cooldown",
+)
+off_server = replace_once(
+    off_server,
+    """function fetchOpenFoodFacts(url, freshMs, staleMs) {
+  const task = offQueue.catch(() => undefined).then(async () => {""",
+    """function fetchOpenFoodFacts(url, freshMs, staleMs) {
+  const existing = offPending.get(url);
+  if (existing) return existing;
+  const task = offQueue.catch(() => undefined).then(async () => {""",
+    "Coalesce identical Open Food Facts requests",
+)
+off_server = replace_once(
+    off_server,
+    """  offQueue = task.then(() => undefined, () => undefined);
+  return task;
+}""",
+    """  offPending.set(url, task);
+  void task.then(
+    () => { if (offPending.get(url) === task) offPending.delete(url); },
+    () => { if (offPending.get(url) === task) offPending.delete(url); },
+  );
+  offQueue = task.then(() => undefined, () => undefined);
+  return task;
+}""",
+    "Clean up shared Open Food Facts requests",
+)
+off_server_path.write_text(off_server)
+
 migration_source = Path(__file__).resolve().parent.parent / "supabase/migrations/20261211_community_social.sql"
 migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
 
-print('Applied Pookalories 0.9.4 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
+print('Applied Pookalories 0.9.5 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
