@@ -1,6 +1,9 @@
 name: Reconstruct and build Pookalories APK
 # Trigger build after Supabase auth UI integration
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 concurrency:
   group: pookalories-build
