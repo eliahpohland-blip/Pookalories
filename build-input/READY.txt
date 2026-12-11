@@ -1,1 +1,1 @@
-Pookalories 0.8.1 camera preview hotfix: native scanner uses the ready-to-use Google UI; browser scanner binds an explicit HTMLVideoElement. Retain Gemini photo tracking, dictation and Health Connect. Build and publish Web and Android APK.
+Pookalories 0.8.2 barcode scanner fix: add Google ML Kit barcode_ui install metadata, fall back to embedded Android ML Kit camera when Google scanner UI is unavailable, and start browser scanner only after React mounts its video element. Retain photo tracking, dictation and Health Connect.
