@@ -1660,25 +1660,18 @@ jobs:
                 '  zum beispiel namens marke hausmarke original protein high highprotein belegt belegte belegter belegtes belegten belegen',
                 '  zum beispiel namens marke hausmarke original high highprotein belegt belegte belegter belegtes belegten belegen',
               )
-              old = r"""  // Mask recognized food aliases and their attached quantities before finding unknown terms.
-          const remaining = text.split('');
-          selected.forEach(candidate => {
-            const start = Math.min(candidate.consumeStart, candidate.start);
-            const end = Math.max(candidate.consumeEnd, candidate.end);
-            for (let i = start; i < end; i++) remaining[i] = ' ';
-          });
-          const unmatched = remaining.join('')
-            .replace(/[0-9.,]+/g, ' ')
-            .replace(/\b(?:kg|g|ml|l|el|tl|stk|x)\b/giu, ' ')
-            .replace(/[^\p{L}]+/gu, ' ')
-            .split(/\s+/)
-            .map(token => token.trim().toLocaleLowerCase('de-DE'))
-            .filter(token => token.length > 1 && !STOP_WORDS.has(token));
-          const uniqueUnmatched = [...new Set(unmatched)];
+              import re
+              import textwrap
+              pattern = re.compile(
+                r"  // Mask recognized food aliases.*?  return summarizeMealEstimate\(components, uniqueUnmatched\);",
+                re.S,
+              )
+              match = pattern.search(meal)
+              if not match:
+                raise SystemExit('Unknown-food extraction marker not found in mealEstimator.ts')
 
-          return summarizeMealEstimate(components, uniqueUnmatched);
-          """
-              new = r"""  // Mask known foods and quantities. Keep adjacent unknown words together as product names.
+              new_block = r"""
+          // Mask known foods and quantities. Keep adjacent unknown words together as product names.
           const remaining = text.split('');
           selected.forEach(candidate => {
             const start = Math.min(candidate.consumeStart, candidate.start);
@@ -1722,9 +1715,9 @@ jobs:
 
           return summarizeMealEstimate(components, phrases);
           """
-              if old not in meal:
-                raise SystemExit('Unknown-food extraction block not found in mealEstimator.ts')
-              meal = meal.replace(old, new, 1)
+              new_lines = textwrap.dedent(new_block).strip().splitlines()
+              normalized_block = "\n".join("  " + line if line else "" for line in new_lines)
+              meal = meal[:match.start()] + normalized_block + meal[match.end():]
               meal_path.write_text(meal)
 
           app_path = Path('src/App.tsx')
