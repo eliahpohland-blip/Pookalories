@@ -15,3 +15,5 @@ Rebuild Pookalories 0.9.9 after adding clickable Dashboard meal detail pages, gl
 Rebuild Pookalories 0.9.9 after synchronizing the selected meal type between Diary and the global quick launcher.
 
 Rebuild Pookalories 0.9.9 with idempotent clickable meal-row source transformation.
+
+Retry Pookalories 0.10.0 build after fixing meal row transformer.
