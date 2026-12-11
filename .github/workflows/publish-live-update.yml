@@ -1,6 +1,9 @@
 name: Publish Pookalories Live Update
 
 on:
+  push:
+    branches:
+      - render-deploy
   workflow_dispatch:
     inputs:
       release_notes:
@@ -82,8 +85,8 @@ jobs:
           APP_VERSION: ${{ steps.bundle.outputs.app_version }}
           OTA_VERSION: ${{ steps.bundle.outputs.ota_version }}
           BUNDLE_NAME: ${{ steps.bundle.outputs.bundle_name }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
-          MANDATORY: ${{ inputs.mandatory }}
+          RELEASE_NOTES: ${{ inputs.release_notes || 'Neue Funktionen und Verbesserungen.' }}
+          MANDATORY: ${{ inputs.mandatory || 'false' }}
         run: |
           node --input-type=module - <<'NODE'
           import fs from 'node:fs';
