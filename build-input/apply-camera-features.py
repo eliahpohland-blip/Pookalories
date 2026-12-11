@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.10.2"
+package["version"] = "0.10.3"
 deps = package.setdefault("dependencies", {})
 deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
@@ -3452,3 +3452,37 @@ styles_path.write_text(styles_path.read_text() + r'''
 ''')
 
 print('Applied Pookalories 0.10.2: guided app tutorial and RLS-backed per-account Gemini key sync.')
+
+
+# 0.10.3: avoid duplicate account restores racing the Gemini key ownership check.
+auth_path = root / "src/components/AuthPanel.tsx"
+auth = auth_path.read_text()
+auth = replace_once(
+    auth,
+    "import { restorePookaloriesAccount, syncPookalories } from '../lib/cloudSync';",
+    "import { syncPookalories } from '../lib/cloudSync';",
+    "remove duplicate AuthPanel restore import",
+)
+auth = replace_once(
+    auth,
+    """      if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+        if (event === 'SIGNED_IN') setMessage('Anmeldung erfolgreich. Deine Cloud-Daten werden geladen …');
+        window.setTimeout(() => {
+          void restorePookaloriesAccount().catch(error => {
+            window.dispatchEvent(new CustomEvent('pookalories:cloud-sync-error', {
+              detail: { message: error instanceof Error ? error.message : 'Cloud-Daten konnten nicht geladen werden.' }
+            }));
+          });
+        }, 0);
+      }""",
+    """      if (session?.user && event === 'SIGNED_IN') {
+        setMessage('Anmeldung erfolgreich. Deine Kontodaten werden geladen …');
+      }""",
+    "remove duplicate auth restore race",
+)
+auth_path.write_text(auth)
+
+package = json.loads(package_path.read_text())
+package["version"] = "0.10.3"
+package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
+print('Applied Pookalories 0.10.3: single ordered account restore prevents Gemini key cross-account races.')
