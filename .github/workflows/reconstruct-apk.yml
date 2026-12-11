@@ -509,7 +509,7 @@ jobs:
                       updated.append(line)
                       if stripped == 'value: production' and len(updated) >= 2 and updated[-2].strip() == '- key: NODE_ENV':
                           updated.append('      - key: CORS_ORIGIN')
-                          updated.append('        value: https://eliahpohland-blip.github.io')
+                          updated.append('        value: https://pookalories.github.io')
               render_path.write_text(nl.join(updated) + nl)
           PY
       - name: Apply account-isolated cloud sync and responsive UI
@@ -1265,7 +1265,7 @@ jobs:
               off_routes = r"""
           // Open Food Facts: upstream calls use one cache and conservative queue.
           // OFF limits search queries to 10/minute/IP and requests a descriptive User-Agent.
-          const OFF_USER_AGENT = 'Pookalories/0.8 (https://github.com/eliahpohland-blip/Pookalories)';
+          const OFF_USER_AGENT = 'Pookalories/0.8 (https://github.com/pookalories/Pookalories)';
           const offCache = new Map();
           let offQueue = Promise.resolve();
           let offLastRequestAt = 0;
