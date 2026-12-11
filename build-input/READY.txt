@@ -1,1 +1,1 @@
-Pookalories 0.8.2 barcode scanner fix: add Google ML Kit barcode_ui install metadata, fall back to embedded Android ML Kit camera when Google scanner UI is unavailable, and start browser scanner only after React mounts its video element. Retain photo tracking, dictation and Health Connect.
+Pookalories 0.8.3 scanner UI fix: Android uses only the native Google ML Kit scanner UI; remove automatic secondary WebView camera overlay. Browser retains one explicit video-based scanner. Retain photo tracking, dictation and Health Connect.
