@@ -12,7 +12,6 @@ permissions:
 
 jobs:
   sanitize-history:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run privacy cleanup'
     runs-on: ubuntu-latest
     steps:
       - name: Check out full history
