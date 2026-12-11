@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.6"
+package["version"] = "0.9.7"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -528,7 +528,22 @@ estimate_helper = """function createPhotoMealEstimate(data: AiMealEstimateResult
 }
 
 """
-app = replace_once(app, "function App() {\n", estimate_helper + "function App() {\n", "photo estimate helper")
+app = replace_once(
+    app,
+    "function App() {\n",
+    estimate_helper + """function App() {
+  // Wake the free Render instance while the user is entering the app.
+  // This avoids making the first diary lookup pay the cold-start delay.
+  useEffect(() => {
+    void fetch(apiUrl('/api/health'), {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(90_000),
+    }).catch(() => undefined);
+  }, []);
+""",
+    "photo estimate helper and Render warm-up",
+)
 
 # Save photo-based meals with a useful description even if the user did not type one.
 app = replace_once(app, """    const entry: DiaryEntry = {
@@ -1651,7 +1666,7 @@ off_client = off_client_path.read_text()
 off_client = replace_once(
     off_client,
     "signal: AbortSignal.timeout(18_000),",
-    "signal: AbortSignal.timeout(45_000),",
+    "signal: AbortSignal.timeout(90_000),",
     "Open Food Facts client timeout",
 )
 off_client_path.write_text(off_client)
@@ -1760,4 +1775,4 @@ migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
 
-print('Applied Pookalories 0.9.6 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
+print('Applied Pookalories 0.9.7 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
