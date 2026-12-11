@@ -112,6 +112,20 @@ jobs:
               raise SystemExit('Could not set Android versionCode/versionName')
           gradle.write_text(text)
 
+          variables = Path('android/variables.gradle')
+          if variables.exists():
+              variables_text = variables.read_text()
+              variables_text, min_count = re.subn(r'(\\bminSdkVersion\\s*=\\s*)\\d+', r'\\g<1>26', variables_text, count=1)
+              if not min_count:
+                  raise SystemExit('Could not set minSdkVersion in android/variables.gradle')
+              variables.write_text(variables_text)
+          else:
+              text = gradle.read_text()
+              text, min_count = re.subn(r'(\\bminSdkVersion\\s+)\\d+', r'\\g<1>26', text, count=1)
+              if not min_count:
+                  raise SystemExit('Could not set Android minSdkVersion to 26')
+              gradle.write_text(text)
+
           path = Path('android/app/src/main/AndroidManifest.xml')
           ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
           android = '{http://schemas.android.com/apk/res/android}'
