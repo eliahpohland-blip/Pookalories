@@ -1,1 +1,1 @@
-Pookalories 0.8.0 release: AI photo meal recognition, live barcode scanning, German dictation; retain Health Connect. Build and publish Web and Android APK.
+Pookalories 0.8.1 camera preview hotfix: native scanner uses the ready-to-use Google UI; browser scanner binds an explicit HTMLVideoElement. Retain Gemini photo tracking, dictation and Health Connect. Build and publish Web and Android APK.
