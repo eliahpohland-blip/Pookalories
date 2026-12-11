@@ -215,7 +215,7 @@ jobs:
           set -euo pipefail
           APP_VERSION="$(node -p "require('./package.json').version")"
           npx --yes @capgo/cli@latest bundle zip de.pookalories.app --path ./dist --bundle "$APP_VERSION" --name "pookalories-$APP_VERSION" --json
-          BUNDLE_PATH="$(find . -maxdepth 3 -type f -name "pookalories-$APP_VERSION.zip" -not -path "./node_modules/*" -print -quit)"
+          BUNDLE_PATH="$(find . -maxdepth 3 -type f -name "pookalories-$APP_VERSION" -not -path "./node_modules/*" -print -quit)"
           if [ -z "$BUNDLE_PATH" ]; then
             echo "Capgo did not create the expected OTA archive." >&2
             find . -maxdepth 3 -type f -name '*.zip' -not -path './node_modules/*' -print
