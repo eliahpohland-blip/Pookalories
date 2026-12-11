@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   sanitize-history:
@@ -51,45 +50,3 @@ jobs:
           git gc --prune=now
 
           echo "Main branch history now uses project-only commit identity."
-
-      - name: Prune old workflow runs with former commit metadata
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-
-          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" > /tmp/action-runs.json
-
-          python3 - <<'PY'
-          import json
-          import os
-          import subprocess
-
-          pages = json.load(open('/tmp/action-runs.json', encoding='utf-8'))
-          runs = [run for page in pages for run in page.get('workflow_runs', [])]
-          latest_by_name = {}
-          for run in runs:
-              name = run.get('name', '')
-              current = latest_by_name.get(name)
-              if current is None or run.get('created_at', '') > current.get('created_at', ''):
-                  latest_by_name[name] = run
-
-          keep_ids = {str(run['id']) for run in latest_by_name.values()}
-          keep_ids.add(os.environ['GITHUB_RUN_ID'])
-          repository = os.environ['GITHUB_REPOSITORY']
-          deleted = 0
-
-          for run in runs:
-              run_id = str(run['id'])
-              if run_id in keep_ids:
-                  continue
-              subprocess.run(
-                  ['gh', 'api', '--silent', '--method', 'DELETE',
-                   f'repos/{repository}/actions/runs/{run_id}'],
-                  check=True,
-              )
-              deleted += 1
-
-          print(f'Removed {deleted} older workflow runs; retained the newest run of each workflow.')
-          PY
-          echo "Kept the current cleanup run and the newest run of each workflow."
