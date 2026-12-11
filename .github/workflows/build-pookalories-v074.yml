@@ -96,7 +96,22 @@ jobs:
 
       - name: Generate Pookie icon and PWA assets
         working-directory: pookalories-app
-        run: npx capacitor-assets generate --pwa --iconBackgroundColor '#8B5CE6' --iconBackgroundColorDark '#6331B5' --splashBackgroundColor '#F7F1FF' --splashBackgroundColorDark '#211A30'
+        run: |
+          set -euo pipefail
+          npx capacitor-assets generate --pwa --iconBackgroundColor '#8B5CE6' --iconBackgroundColorDark '#6331B5' --splashBackgroundColor '#F7F1FF' --splashBackgroundColorDark '#211A30'
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const manifestPath = 'public/manifest.webmanifest';
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          manifest.icons = (manifest.icons || []).map(icon => ({
+            ...icon,
+            src: 'assets/icons/' + path.basename(icon.src),
+            type: 'image/webp'
+          }));
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+          console.log('PWA icon URLs normalized to public/assets/icons/*.webp');
+          NODE
 
       - name: Build web app for Android container
         working-directory: pookalories-app
