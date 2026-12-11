@@ -11,3 +11,5 @@ Rebuild Pookalories 0.9.8 after correcting Three.js dependencies.
 Rebuild Pookalories 0.9.8 after adding @types/three for TypeScript.
 
 Rebuild Pookalories 0.9.9 after adding clickable Dashboard meal detail pages, global floating Plus quick actions for meal/photo/dictation/barcode/search, contextual empty-input guidance and mobile responsive polish.
+
+Rebuild Pookalories 0.9.9 after synchronizing the selected meal type between Diary and the global quick launcher.
