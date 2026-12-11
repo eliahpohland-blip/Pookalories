@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.10.0"
+package["version"] = "0.10.1"
 deps = package.setdefault("dependencies", {})
 deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
@@ -2677,3 +2677,177 @@ button,input,textarea,select{max-width:100%}
 ''')
 
 print('Applied Pookalories 0.10.0 with mobile viewport hardening, Google AI Studio onboarding and existing app features.')
+
+
+# 0.10.1: three-stage account and Gemini onboarding.
+# The API key remains on this device; it is never added to the cloud profile payload.
+app = app_path.read_text()
+app = replace_once(
+    app,
+    "const [entryMode, setEntryMode] = useState<'checking' | 'welcome' | 'guest' | 'authenticated'>('checking');",
+    "const [entryMode, setEntryMode] = useState<'checking' | 'welcome' | 'guest' | 'authenticated' | 'gemini-create' | 'gemini-key'>('checking');\n  const [geminiKeyDraft, setGeminiKeyDraft] = useState('');\n  const [geminiKeyError, setGeminiKeyError] = useState('');",
+    "Gemini onboarding state",
+)
+app = replace_once(
+    app,
+    "setEntryMode(authData.session?.user ? 'authenticated' : 'welcome');",
+    "setEntryMode(authData.session?.user ? (getAiApiKey() ? 'authenticated' : 'gemini-create') : 'welcome');",
+    "resume Gemini onboarding for signed-in accounts",
+)
+app = replace_once(
+    app,
+    "setEntryMode('authenticated');",
+    "setEntryMode(getAiApiKey() ? 'authenticated' : 'gemini-create');",
+    "route new sign-ins to Gemini onboarding",
+)
+onboarding = r'''  if (entryMode === 'gemini-create') return <div className="entry-screen gemini-onboarding-screen">
+    <div className="entry-brand"><div className="brand-mark">p.</div><div><b>Pooka<span>lories</span></b><small>YOUR HEALTH COMPANION</small></div></div>
+    <div className="gemini-onboarding-layout">
+      <section className="gemini-onboarding-intro">
+        <div className="entry-mascot"><Pookie size={96}/></div>
+        <span className="entry-eyebrow">SCHRITT 2 VON 3</span>
+        <h1>Jetzt holen wir Pookie seinen Gemini-Key.</h1>
+        <p>Du brauchst einen persönlichen Google-Gemini-API-Key, damit Pookie Mahlzeiten analysieren, Rezepte erstellen und dir im Alltag helfen kann.</p>
+        <div className="gemini-onboarding-benefits">
+          <div><CheckCircle2 size={17}/><span>Dein eigener Google-API-Key</span></div>
+          <div><CheckCircle2 size={17}/><span>Du behältst die Kontrolle über dein Google-Konto</span></div>
+          <div><CheckCircle2 size={17}/><span>Der Key wird lokal auf diesem Gerät gespeichert</span></div>
+        </div>
+      </section>
+      <section className="card gemini-step-card">
+        <span className="gemini-step-label">SCHRITT 2 / 3 · GOOGLE AI STUDIO</span>
+        <h2>Erstelle deinen API-Key</h2>
+        <p>Öffne Google AI Studio und melde dich mit deinem Google-Konto an. Erstelle dort einen API-Key für Gemini.</p>
+        <a className="primary-button gemini-ai-studio-link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">
+          <Sparkles size={17}/> Google AI Studio öffnen <span aria-hidden="true">↗</span>
+        </a>
+        <div className="gemini-step-hint"><b>Danach:</b> Kehre zu Pookalories zurück und tippe unten auf „Weiter zur Key-Eingabe“.</div>
+        <button type="button" className="secondary-button" onClick={() => { setGeminiKeyError(''); setEntryMode('gemini-key'); }}>Ich habe meinen Key – weiter zur Eingabe <span aria-hidden="true">→</span></button>
+        <small>Google erstellt den Schlüssel. Pookalories kann ihn nicht automatisch aus deinem Google-Login auslesen.</small>
+      </section>
+    </div>
+    <p className="entry-footnote">Dein Pookalories-Konto ist bereits angemeldet. Es fehlt nur noch die Einrichtung von Gemini.</p>
+  </div>;
+
+  if (entryMode === 'gemini-key') return <div className="entry-screen gemini-onboarding-screen">
+    <div className="entry-brand"><div className="brand-mark">p.</div><div><b>Pooka<span>lories</span></b><small>YOUR HEALTH COMPANION</small></div></div>
+    <div className="gemini-onboarding-layout gemini-key-layout">
+      <section className="gemini-onboarding-intro">
+        <div className="entry-mascot"><Pookie size={96}/></div>
+        <span className="entry-eyebrow">SCHRITT 3 VON 3</span>
+        <h1>Nur noch deinen Key einfügen.</h1>
+        <p>Füge hier den Schlüssel ein, den du gerade in Google AI Studio erstellt hast. Danach ist Pookalories startklar.</p>
+        <div className="gemini-onboarding-benefits">
+          <div><ShieldCheck size={17}/><span>Das Eingabefeld verdeckt deinen Schlüssel</span></div>
+          <div><ShieldCheck size={17}/><span>Der Key bleibt auf diesem Gerät</span></div>
+          <div><ShieldCheck size={17}/><span>Du kannst ihn später in den Einstellungen ändern</span></div>
+        </div>
+      </section>
+      <section className="card gemini-step-card">
+        <span className="gemini-step-label">SCHRITT 3 / 3 · KEY HINTERLEGEN</span>
+        <h2>Dein persönlicher Gemini-Key</h2>
+        <p>Füge den kompletten API-Key ein. Er beginnt normalerweise mit <code>AIza</code> oder <code>AQ.</code>.</p>
+        <form className="gemini-key-form" onSubmit={event => {
+          event.preventDefault();
+          try {
+            setAiApiKey(geminiKeyDraft);
+            setGeminiKeyDraft('');
+            setGeminiKeyError('');
+            setEntryMode('authenticated');
+          } catch (error) {
+            setGeminiKeyError(error instanceof Error ? error.message : 'Der Gemini-Key konnte nicht gespeichert werden.');
+          }
+        }}>
+          <label className="number-setting">
+            <span>Google Gemini API-Key</span>
+            <input
+              type="password"
+              name="gemini-api-key"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              value={geminiKeyDraft}
+              onChange={event => { setGeminiKeyDraft(event.target.value); setGeminiKeyError(''); }}
+              placeholder="AIza… oder AQ.…"
+            />
+          </label>
+          {geminiKeyError && <p className="gemini-key-error" role="alert">{geminiKeyError}</p>}
+          <button className="primary-button" type="submit" disabled={!geminiKeyDraft.trim()}>Key speichern und Dashboard öffnen <span aria-hidden="true">→</span></button>
+        </form>
+        <button type="button" className="secondary-button" onClick={() => { setGeminiKeyError(''); setEntryMode('gemini-create'); }}>Zurück zu Google AI Studio</button>
+        <small>Der Schlüssel wird nur in diesem Browser bzw. auf diesem Gerät gespeichert. Er wird nicht in deinem Pookalories-Cloud-Profil abgelegt.</small>
+      </section>
+    </div>
+    <p className="entry-footnote">Dein Schlüssel wird für deine KI-Anfragen verwendet. Du kannst ihn jederzeit unter Einstellungen ersetzen oder löschen.</p>
+  </div>;
+
+'''
+const marker = '  return <div className="app-shell">';
+if (!app.includes(marker)) throw new Error("App shell render marker missing");
+app = app.replace(marker,onboarding+marker);
+app_path.write_text(app);
+
+# Remove the old inline Gemini onboarding card from the account login panel.
+auth_path = root / "src/components/AuthPanel.tsx"
+auth = auth_path.read_text()
+auth = replace_once(auth, "import { ExternalLink, Sparkles } from 'lucide-react';\n", "", "remove old inline Gemini icons")
+auth = replace_once(
+    auth,
+    """      {variant === 'welcome' && <div className="gemini-key-setup">
+        <div><b>Gemini für Pookalories aktivieren</b><p>Hol dir deinen persönlichen API-Key direkt bei Google AI Studio. Anschließend kannst du ihn unter Einstellungen beim persönlichen Google-Gemini-Zugang einfügen.</p></div>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer"><Sparkles size={15}/> Gemini-Key holen <ExternalLink size={13}/></a>
+        <small>Google erstellt den Schlüssel für deinen Google-Account. Pookalories kann ihn nicht automatisch aus deinem Google-Login auslesen.</small>
+      </div>}
+""",
+    "",
+    "move Gemini onboarding out of login panel",
+)
+auth_path.write_text(auth);
+
+# Responsive, dedicated onboarding screens for narrow mobile displays.
+styles_path.write_text(styles_path.read_text() + r'''
+/* 0.10.1: dedicated, mobile-first Gemini onboarding screens. */
+.gemini-onboarding-screen{padding:22px clamp(12px,4vw,30px) calc(20px + env(safe-area-inset-bottom))}
+.gemini-onboarding-layout{width:min(960px,100%);margin:clamp(18px,5vh,52px) auto 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,430px);gap:clamp(18px,4vw,54px);align-items:center}
+.gemini-onboarding-intro{min-width:0;display:grid;align-content:center;gap:13px}
+.gemini-onboarding-intro h1{font-size:clamp(28px,4vw,44px);line-height:1.08;letter-spacing:-1.3px;margin:0;max-width:560px}
+.gemini-onboarding-intro>p{font-size:14px;line-height:1.7;color:var(--muted);max-width:540px;margin:0}
+.gemini-onboarding-benefits{display:grid;gap:11px;margin-top:8px}
+.gemini-onboarding-benefits>div{display:flex;align-items:flex-start;gap:9px;color:var(--muted);font-size:12px;line-height:1.5}
+.gemini-onboarding-benefits svg{flex:0 0 auto;color:var(--purple)}
+.gemini-step-card{min-width:0;padding:clamp(17px,3vw,26px);display:grid;gap:13px;align-content:start}
+.gemini-step-label{font-size:9px;font-weight:900;letter-spacing:1.2px;color:var(--purple)}
+.gemini-step-card h2{font-size:23px;line-height:1.2;margin:0}
+.gemini-step-card>p,.gemini-step-card>small{font-size:11px;line-height:1.6;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.gemini-ai-studio-link{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;text-decoration:none}
+.gemini-step-hint{padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);font-size:10px;line-height:1.55;color:var(--muted)}
+.gemini-step-hint b{color:var(--text)}
+.gemini-step-card>.secondary-button,.gemini-key-form>.primary-button{width:100%;justify-content:center;white-space:normal;min-height:45px}
+.gemini-key-form{display:grid;gap:12px;min-width:0}
+.gemini-key-form .number-setting{min-width:0}
+.gemini-key-form input{width:100%;min-width:0;font-size:13px}
+.gemini-key-error{margin:0;color:var(--danger,#dc5656);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.gemini-onboarding-screen .entry-footnote{max-width:900px;margin:0 auto;text-align:center}
+@media(max-width:760px){
+ .gemini-onboarding-screen{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
+ .gemini-onboarding-layout{width:100%;grid-template-columns:minmax(0,1fr);gap:12px;margin:14px auto 18px}
+ .gemini-onboarding-intro{gap:8px}
+ .gemini-onboarding-intro .entry-mascot{display:none}
+ .gemini-onboarding-intro h1{font-size:clamp(24px,7vw,32px);letter-spacing:-.7px}
+ .gemini-onboarding-intro>p{font-size:11px;line-height:1.55}
+ .gemini-onboarding-benefits{grid-template-columns:1fr;gap:7px;margin-top:3px}
+ .gemini-onboarding-benefits>div{font-size:10px}
+ .gemini-step-card{padding:15px;gap:11px}
+ .gemini-step-card h2{font-size:20px}
+ .gemini-onboarding-screen .entry-footnote{font-size:9px;line-height:1.5}
+}
+@media(max-width:380px){
+ .gemini-onboarding-screen{padding-left:9px;padding-right:9px}
+ .gemini-step-card{padding:12px}
+ .gemini-onboarding-intro h1{font-size:23px}
+}
+''')
+
+print('Applied Pookalories 0.10.1 three-step login -> Google AI Studio -> Gemini key -> dashboard flow.')
