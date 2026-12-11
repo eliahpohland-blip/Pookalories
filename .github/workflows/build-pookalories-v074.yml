@@ -1,4 +1,4 @@
-name: Build and publish Pookalories 0.10.3
+name: Build and publish Pookalories 0.10.4
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: pookalories-0-10-3-release
+  group: pookalories-0-10-4-release
   cancel-in-progress: false
 
 jobs:
@@ -73,7 +73,7 @@ jobs:
       - name: Apply photo, barcode and dictation features
         run: |
           python3 build-input/apply-camera-features.py pookalories-app
-          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.10.3') process.exit(1); console.log('Building Pookalories '+p.version)"
+          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.10.4') process.exit(1); console.log('Building Pookalories '+p.version)"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -112,8 +112,8 @@ jobs:
 
           gradle = Path('android/app/build.gradle')
           text = gradle.read_text()
-          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 913', text, count=1)
-          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.10.3"', text, count=1)
+          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 914', text, count=1)
+          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.10.4"', text, count=1)
           if not code_count or not name_count:
               raise SystemExit('Could not set Android versionCode/versionName')
           gradle.write_text(text)
@@ -163,7 +163,7 @@ jobs:
               ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.BROWSABLE'})
               ET.SubElement(intent_filter, 'data', {android + 'scheme': 'pookalories', android + 'host': 'auth', android + 'path': '/callback'})
           tree.write(path, encoding='utf-8', xml_declaration=True)
-          print('Android version set to 0.9.9; OAuth deep link registered')
+          print('Android version set to 0.10.4; OAuth deep link registered')
           PY
 
       - name: Add Android camera permission for live barcode scanning
@@ -209,9 +209,58 @@ jobs:
         working-directory: pookalories-app/android
         run: ./gradlew assembleDebug
 
+      - name: Prepare built-in OTA bundle for the native app
+        working-directory: pookalories-app
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(node -p "require('./package.json').version")"
+          npx --yes @capgo/cli@latest bundle zip de.pookalories.app --path ./dist --bundle "$APP_VERSION" --name "pookalories-$APP_VERSION" --json
+          BUNDLE_PATH="$(find . -maxdepth 3 -type f -name "pookalories-$APP_VERSION.zip" -not -path "./node_modules/*" -print -quit)"
+          if [ -z "$BUNDLE_PATH" ]; then
+            echo "Capgo did not create the expected OTA archive." >&2
+            find . -maxdepth 3 -type f -name '*.zip' -not -path './node_modules/*' -print
+            exit 1
+          fi
+          mkdir -p /tmp/pookalories-ota
+          cp "$BUNDLE_PATH" "/tmp/pookalories-ota/pookalories-$APP_VERSION.zip"
+          echo "Prepared OTA bundle: $BUNDLE_PATH"
+
       - name: Build browser version for GitHub Pages
         working-directory: pookalories-app
         run: npm run build -- --base=/Pookalories/
+
+      - name: Add OTA bundle and update manifest to Pages
+        working-directory: pookalories-app
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(node -p "require('./package.json').version")"
+          mkdir -p dist/ota
+          cp "/tmp/pookalories-ota/pookalories-$APP_VERSION.zip" "dist/ota/pookalories-$APP_VERSION.zip"
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          import pkg from './package.json' with { type: 'json' };
+          const base = 'https://pookalories.github.io/Pookalories/ota/';
+          const version = pkg.version;
+          const manifest = {
+            schemaVersion: 1,
+            generatedAt: new Date().toISOString(),
+            web: {
+              version,
+              url: base + 'pookalories-' + version + '.zip',
+              notes: 'Pookalories ' + version + ' – integrierter Live-Update-Unterbau.',
+              mandatory: false
+            },
+            android: {
+              version,
+              minVersion: null,
+              apkUrl: null,
+              mandatory: false,
+              notes: ''
+            }
+          };
+          fs.writeFileSync('dist/ota/latest.json', JSON.stringify(manifest, null, 2) + '\n');
+          console.log('Published OTA manifest for', version);
+          NODE
 
       - name: Publish browser version
         uses: peaceiris/actions-gh-pages@v4
@@ -239,7 +288,7 @@ jobs:
       - name: Upload installable Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.10.3-Android-APK
+          name: Pookalories-0.10.4-Android-APK
           path: pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -247,7 +296,7 @@ jobs:
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.10.3-Web-Build
+          name: Pookalories-0.10.4-Web-Build
           path: pookalories-app/dist
           if-no-files-found: error
           retention-days: 30
