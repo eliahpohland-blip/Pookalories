@@ -1008,6 +1008,7 @@ export default function CommunityHub({ onOpenDiary, onOpenRecipes, onOpenFriends
       const user = data.session?.user;
       if (!user || !active) return;
       const score = Math.max(rawScore, getCommunityState().dailyScores[date] ?? 0);
+      if (score <= 0) return;
       const { error } = await supabase.from('daily_scores').upsert({
         user_id: user.id, score_date: date, score, level, mood,
       }, { onConflict: 'user_id,score_date' });
@@ -1160,7 +1161,7 @@ export default function FriendsHub() {
       let { data: own, error: ownError } = await supabase.from('community_profiles').select('user_id,friend_code,display_name').eq('user_id', user.id).maybeSingle();
       if (ownError) throw ownError;
       if (!own) {
-        const displayName = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Pookie').slice(0, 32);
+        const displayName = String(user.user_metadata?.full_name || user.user_metadata?.name || 'Pookie').slice(0, 32);
         const { data: created, error: createError } = await supabase.from('community_profiles').insert({ user_id: user.id, friend_code: makeCode(), display_name: displayName }).select('user_id,friend_code,display_name').single();
         if (createError) throw createError;
         own = created;
