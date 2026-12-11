@@ -1452,6 +1452,406 @@ jobs:
           app_path.write_text(app)
           print('Open Food Facts proxy/cache and Gemini-only key handling applied')
           PY
+      - name: Improve local meal parsing and instant food search cache
+        working-directory: pookalories-app
+        run: |
+          cat > src/lib/openFoodFacts.ts <<'EOF'
+          import type { FoodProduct } from '../types';
+          import { apiUrl } from './api';
+
+          type OffProduct = {
+            code?: string;
+            product_name?: string;
+            product_name_de?: string;
+            brands?: string;
+            nutriments?: Record<string, number | string | undefined>;
+          };
+          type OffSearchResponse = { products?: OffProduct[]; stale?: boolean; error?: string };
+          type OffBarcodeResponse = { status?: number; product?: OffProduct; stale?: boolean; error?: string };
+          type StoredCache<T> = { savedAt: number; expiresAt: number; staleUntil: number; value: T };
+
+          const searchCache = new Map<string, { expiresAt: number; foods: FoodProduct[] }>();
+          const barcodeCache = new Map<string, { expiresAt: number; food: FoodProduct }>();
+          const pending = new Map<string, Promise<unknown>>();
+          const SEARCH_CACHE_MS = 12 * 60 * 60 * 1000;
+          const SEARCH_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+          const BARCODE_CACHE_MS = 30 * 24 * 60 * 60 * 1000;
+          const SEARCH_STORAGE_PREFIX = 'pookalories-off-search-v2:';
+          const BARCODE_STORAGE_PREFIX = 'pookalories-off-barcode-v2:';
+
+          function numberOrZero(value: unknown): number {
+            const n = Number(value ?? 0);
+            return Number.isFinite(n) ? n : 0;
+          }
+
+          function fromOff(product: OffProduct): FoodProduct | null {
+            const n = product.nutriments ?? {};
+            let energy = n['energy-kcal_100g'] != null ? numberOrZero(n['energy-kcal_100g']) : null;
+            if (energy == null && n['energy_100g'] != null) energy = numberOrZero(n['energy_100g']) / 4.184;
+            const name = product.product_name_de || product.product_name;
+            if (!name || energy == null || !Number.isFinite(energy)) return null;
+            const nutrientCount = ['proteins_100g', 'carbohydrates_100g', 'fat_100g'].filter(k => n[k] != null).length;
+            return {
+              source: 'open-food-facts',
+              sourceId: product.code,
+              barcode: product.code,
+              name,
+              brand: product.brands,
+              kcalPer100g: Math.max(0, energy),
+              proteinPer100g: numberOrZero(n.proteins_100g),
+              carbsPer100g: numberOrZero(n.carbohydrates_100g),
+              fatPer100g: numberOrZero(n.fat_100g),
+              fiberPer100g: numberOrZero(n.fiber_100g),
+              dataQuality: nutrientCount === 3 ? 'high' : nutrientCount > 0 ? 'medium' : 'low',
+              updatedAt: new Date().toISOString(),
+            };
+          }
+
+          function readStoredCache<T>(key: string): StoredCache<T> | null {
+            try {
+              const raw = localStorage.getItem(key);
+              if (!raw) return null;
+              const parsed = JSON.parse(raw) as StoredCache<T>;
+              if (!parsed || typeof parsed.savedAt !== 'number' || typeof parsed.expiresAt !== 'number' || typeof parsed.staleUntil !== 'number') return null;
+              if (parsed.staleUntil <= Date.now()) {
+                localStorage.removeItem(key);
+                return null;
+              }
+              return parsed;
+            } catch {
+              return null;
+            }
+          }
+
+          function writeStoredCache<T>(key: string, value: T, freshMs: number, staleMs: number): void {
+            try {
+              const now = Date.now();
+              localStorage.setItem(key, JSON.stringify({
+                savedAt: now,
+                expiresAt: now + freshMs,
+                staleUntil: now + staleMs,
+                value,
+              } satisfies StoredCache<T>));
+
+              const keys: Array<{ key: string; savedAt: number }> = [];
+              for (let i = 0; i < localStorage.length; i++) {
+                const existingKey = localStorage.key(i);
+                if (!existingKey?.startsWith(SEARCH_STORAGE_PREFIX)) continue;
+                try {
+                  const existing = JSON.parse(localStorage.getItem(existingKey) || 'null') as StoredCache<unknown> | null;
+                  keys.push({ key: existingKey, savedAt: existing?.savedAt ?? 0 });
+                } catch { keys.push({ key: existingKey, savedAt: 0 }); }
+              }
+              if (keys.length > 50) {
+                keys.sort((a, b) => a.savedAt - b.savedAt);
+                keys.slice(0, keys.length - 50).forEach(item => localStorage.removeItem(item.key));
+              }
+            } catch {
+              // Search still works when local storage is full or disabled.
+            }
+          }
+
+          async function requestOff<T>(path: string, key: string): Promise<T> {
+            const existing = pending.get(key);
+            if (existing) return existing as Promise<T>;
+            const request = (async () => {
+              const response = await fetch(apiUrl(path), {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                signal: AbortSignal.timeout(18_000),
+              });
+              const data = await response.json().catch(() => ({})) as T & { error?: string };
+              if (!response.ok) {
+                if (response.status === 429 || response.status === 503 || response.status === 504) {
+                  throw new Error(data.error || 'Open Food Facts ist gerade ausgelastet. Bitte versuche es in einem Moment erneut.');
+                }
+                throw new Error(data.error || 'Die Open-Food-Facts-Abfrage ist fehlgeschlagen.');
+              }
+              return data;
+            })();
+            pending.set(key, request);
+            try { return await request; }
+            finally { pending.delete(key); }
+          }
+
+          async function fetchSearch(normalized: string): Promise<FoodProduct[]> {
+            const params = new URLSearchParams({ q: normalized });
+            const data = await requestOff<OffSearchResponse>(
+              '/api/foods/search?' + params.toString(),
+              'search:' + normalized,
+            );
+            const foods = (data.products ?? []).map(fromOff).filter((x): x is FoodProduct => x !== null);
+            const now = Date.now();
+            searchCache.set(normalized, { expiresAt: now + SEARCH_CACHE_MS, foods });
+            writeStoredCache(SEARCH_STORAGE_PREFIX + encodeURIComponent(normalized), foods, SEARCH_CACHE_MS, SEARCH_STALE_MS);
+            if (searchCache.size > 120) {
+              const first = searchCache.keys().next().value;
+              if (first) searchCache.delete(first);
+            }
+            return foods;
+          }
+
+          export async function searchOpenFoodFacts(query: string): Promise<FoodProduct[]> {
+            const normalized = query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+            if (normalized.length < 2) return [];
+            const now = Date.now();
+            const memory = searchCache.get(normalized);
+            if (memory && memory.expiresAt > now) return memory.foods;
+
+            const stored = readStoredCache<FoodProduct[]>(SEARCH_STORAGE_PREFIX + encodeURIComponent(normalized));
+            if (stored) {
+              const foods = Array.isArray(stored.value) ? stored.value : [];
+              searchCache.set(normalized, { expiresAt: stored.expiresAt, foods });
+              if (stored.expiresAt > now) return foods;
+              if (foods.length) {
+                void fetchSearch(normalized).catch(error => console.warn('Open Food Facts background refresh:', error));
+                return foods;
+              }
+            }
+            return fetchSearch(normalized);
+          }
+
+          async function fetchBarcode(normalized: string): Promise<FoodProduct> {
+            const data = await requestOff<OffBarcodeResponse>(
+              '/api/foods/barcode/' + encodeURIComponent(normalized),
+              'barcode:' + normalized,
+            );
+            const food = data.product ? fromOff(data.product) : null;
+            if (data.status !== 1 || !food) {
+              throw new Error(data.error || 'Für diesen Barcode wurde kein Produkt mit Kalorienangaben gefunden.');
+            }
+            const now = Date.now();
+            barcodeCache.set(normalized, { expiresAt: now + BARCODE_CACHE_MS, food });
+            writeStoredCache(BARCODE_STORAGE_PREFIX + normalized, food, BARCODE_CACHE_MS, BARCODE_CACHE_MS * 3);
+            if (barcodeCache.size > 500) {
+              const first = barcodeCache.keys().next().value;
+              if (first) barcodeCache.delete(first);
+            }
+            return food;
+          }
+
+          export async function findOpenFoodFactsBarcode(barcode: string): Promise<FoodProduct> {
+            const normalized = barcode.trim();
+            if (!/^\d{8,14}$/.test(normalized)) throw new Error('Bitte einen gültigen Barcode mit 8 bis 14 Ziffern eingeben.');
+            const memory = barcodeCache.get(normalized);
+            if (memory && memory.expiresAt > Date.now()) return memory.food;
+            const stored = readStoredCache<FoodProduct>(BARCODE_STORAGE_PREFIX + normalized);
+            if (stored) {
+              barcodeCache.set(normalized, { expiresAt: stored.expiresAt, food: stored.value });
+              if (stored.expiresAt > Date.now()) return stored.value;
+              void fetchBarcode(normalized).catch(error => console.warn('Open Food Facts barcode refresh:', error));
+              return stored.value;
+            }
+            return fetchBarcode(normalized);
+          }
+          EOF
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          meal_path = Path('src/lib/mealEstimator.ts')
+          meal = meal_path.read_text()
+          if 'const phraseBoundaries = new Set([' not in meal:
+              meal = meal.replace(
+                '  ich du er sie es wir ihr hatte habe hatten gegessen getrunken esse trinke heute gerade eben gab gabs war waren bin bist sind seid sowie',
+                '  ich du er sie es wir ihr hatte habe hatten gegessen getrunken esse trinke heute gerade eben gab gabs war waren bin bist sind seid später spaeter sowie',
+              )
+              meal = meal.replace(
+                '  zum beispiel namens marke hausmarke original protein high highprotein belegt belegte belegter belegtes belegten belegen',
+                '  zum beispiel namens marke hausmarke original high highprotein belegt belegte belegter belegtes belegten belegen',
+              )
+              old = """  // Mask recognized food aliases and their attached quantities before finding unknown terms.
+          const remaining = text.split('');
+          selected.forEach(candidate => {
+            const start = Math.min(candidate.consumeStart, candidate.start);
+            const end = Math.max(candidate.consumeEnd, candidate.end);
+            for (let i = start; i < end; i++) remaining[i] = ' ';
+          });
+          const unmatched = remaining.join('')
+            .replace(/[0-9.,]+/g, ' ')
+            .replace(/\\b(?:kg|g|ml|l|el|tl|stk|x)\\b/giu, ' ')
+            .replace(/[^\\p{L}]+/gu, ' ')
+            .split(/\\s+/)
+            .map(token => token.trim().toLocaleLowerCase('de-DE'))
+            .filter(token => token.length > 1 && !STOP_WORDS.has(token));
+          const uniqueUnmatched = [...new Set(unmatched)];
+
+          return summarizeMealEstimate(components, uniqueUnmatched);
+          """
+              new = r"""  // Mask known foods and quantities. Keep adjacent unknown words together as product names.
+          const remaining = text.split('');
+          selected.forEach(candidate => {
+            const start = Math.min(candidate.consumeStart, candidate.start);
+            const end = Math.max(candidate.consumeEnd, candidate.end);
+            for (let i = start; i < end; i++) remaining[i] = ' ';
+          });
+
+          const phraseBoundaries = new Set([
+            'und', 'oder', 'sowie', 'plus', 'mit', 'ohne', 'danach', 'davor', 'anschließend',
+            'anschliessend', 'zusätzlich', 'zusaetzlich', 'außerdem', 'ausserdem', 'statt',
+            'anstatt', 'beziehungsweise', 'bzw',
+          ]);
+          const phrases: string[] = [];
+          const cleanedSegments = remaining.join('')
+            .replace(/[0-9.,]+/g, ' ')
+            .replace(/\\b(?:kg|g|ml|l|el|tl|stk|x)\\b/giu, ' ')
+            .split(/[.!?;,\\n\\r]+/g);
+
+          for (const segment of cleanedSegments) {
+            const tokens = segment.match(/[\\p{L}]+(?:[-'][\\p{L}]+)*/gu) ?? [];
+            let phrase: string[] = [];
+            const flushPhrase = () => {
+              if (!phrase.length) return;
+              const value = phrase.join(' ').toLocaleLowerCase('de-DE').trim();
+              if (value && !phrases.includes(value)) phrases.push(value);
+              phrase = [];
+            };
+
+            for (const rawToken of tokens) {
+              const token = rawToken.toLocaleLowerCase('de-DE');
+              if (token.length < 2) continue;
+              if (phraseBoundaries.has(token)) {
+                flushPhrase();
+                continue;
+              }
+              if (STOP_WORDS.has(token)) continue;
+              phrase.push(token);
+            }
+            flushPhrase();
+          }
+
+          return summarizeMealEstimate(components, phrases);
+          """
+              if old not in meal:
+                raise SystemExit('Unknown-food extraction block not found in mealEstimator.ts')
+              meal = meal.replace(old, new, 1)
+              meal_path.write_text(meal)
+
+          app_path = Path('src/App.tsx')
+          app = app_path.read_text()
+          app = app.replace(
+            "import { estimateMealFromText, mergeAiMealEstimate, recalculateMealComponent, summarizeMealEstimate, type AiMealEstimateResult } from './lib/mealEstimator';",
+            "import { estimateMealFromText, recalculateMealComponent, summarizeMealEstimate } from './lib/mealEstimator';",
+          )
+
+          old_search = """  async function runFoodSearch() {
+            if (searchText.trim().length < 2) { setSearchError('Bitte mindestens zwei Zeichen eingeben.'); return; }
+            setSearching(true); setSearchError(''); setFoods([]);
+            try { setFoods(await searchOpenFoodFacts(searchText.trim())); }
+            catch (e) { setSearchError(e instanceof Error ? e.message : 'Suche fehlgeschlagen.'); }
+            finally { setSearching(false); }
+          }
+          """
+          new_search = """  async function runFoodSearch() {
+            const query = searchText.trim().replace(/\\s+/g, ' ');
+            if (query.length < 2) { setSearchError('Bitte mindestens zwei Zeichen eingeben.'); return; }
+
+            const normalizedQuery = query.toLocaleLowerCase('de-DE');
+            const localMatches = savedFoods.filter(food =>
+              (food.name + ' ' + (food.brand ?? '')).toLocaleLowerCase('de-DE').includes(normalizedQuery)
+            ).slice(0, 8);
+
+            // Show personal foods immediately while Open Food Facts loads or Render wakes up.
+            setFoods(localMatches);
+            setSearching(true);
+            setSearchError('');
+            try {
+              const remoteFoods = await searchOpenFoodFacts(query);
+              const seen = new Set<string>();
+              const combined = [...localMatches, ...remoteFoods].filter(food => {
+                const key = (food.sourceId ?? food.barcode ?? food.name.toLocaleLowerCase('de-DE')) + '|' + (food.brand ?? '');
+                if (seen.has(key.toLocaleLowerCase('de-DE'))) return false;
+                seen.add(key.toLocaleLowerCase('de-DE'));
+                return true;
+              });
+              setFoods(combined.slice(0, 28));
+            } catch (error) {
+              setSearchError(localMatches.length
+                ? 'Open Food Facts ist gerade nicht erreichbar. Deine gespeicherten Treffer werden trotzdem angezeigt.'
+                : error instanceof Error ? error.message : 'Suche fehlgeschlagen.');
+            } finally { setSearching(false); }
+          }
+          """
+          if 'Show personal foods immediately while Open Food Facts loads' not in app:
+            if old_search not in app:
+              raise SystemExit('runFoodSearch block not found in App.tsx')
+            app = app.replace(old_search, new_search, 1)
+
+          start = app.find('  async function analyzeMealDescription() {')
+          end = app.find('  async function searchUnknownMealTerm(term: string) {', start)
+          if start < 0 or end < 0:
+            raise SystemExit('Meal analysis function anchors not found in App.tsx')
+          if 'Lokal analysiert – ganz ohne KI.' not in app:
+            new_analyze = """  function analyzeMealDescription() {
+            const description = mealDescription.trim();
+            if (description.length < 2) { showToast('Beschreibe bitte kurz deine Mahlzeit.'); return; }
+
+            // Deterministic local parser: no AI key and no network request required.
+            const localEstimate = estimateMealFromText(description, savedFoods.filter(food => food.source === 'custom' || food.isFavorite));
+            setMealEstimate(localEstimate);
+            setMealSuggestionLookups({});
+            setMealAiAnalyzing(false);
+            setMealAiMessage(localEstimate.unmatched.length
+              ? 'Lokal analysiert – ganz ohne KI. Unbekannte Produktnamen bleiben als zusammenhängende Wortgruppen erhalten, damit du z. B. „Kong Strong Energy Drink“ nur einmal suchen musst.'
+              : 'Lokal analysiert – ganz ohne KI. Alle Bestandteile konnten deinem Lebensmittelkatalog zugeordnet werden.');
+            if (!localEstimate.components.length && !localEstimate.unmatched.length) {
+              showToast('Ich konnte in der Beschreibung keine Lebensmittel erkennen.');
+            }
+          }
+          """
+            app = app[:start] + new_analyze + app[end:]
+
+          app = app.replace(
+            'Schreib einfach auf, was du gegessen hast. Pookalories erkennt bekannte Lebensmittel und schlägt typische Portionsgrößen vor.',
+            'Schreib in ganzen Sätzen auf, was du gegessen hast. Pookalories erkennt Lebensmittel lokal, berücksichtigt Mengen und fasst unbekannte Produktnamen zu einer gemeinsamen Suche zusammen.',
+          )
+          app = app.replace(
+            "<Sparkles size={15}/> {analyzing ? 'Pookie analysiert …' : 'Mit Pookie analysieren'}",
+            "<Search size={15}/> {analyzing ? 'Analysiere …' : 'Ohne KI analysieren'}",
+          )
+          app = app.replace(
+            'Diese Wörter konnten keinem Lebensmittel aus dem Katalog zugeordnet werden. Du kannst Open Food Facts nach passenden Produkten durchsuchen und den richtigen Treffer auswählen.',
+            'Diese Produktnamen oder Zutaten sind noch nicht im lokalen Katalog. Zusammengehörige Wörter werden als ein Suchbegriff behandelt; du kannst den passenden Treffer aus Open Food Facts auswählen.',
+          )
+          app_path.write_text(app)
+
+          test_path = Path('tests/mealEstimator.test.ts')
+          tests = test_path.read_text()
+          tests = tests.replace(
+            "  assert.ok(local.unmatched.includes('hafer'));\\n  assert.ok(local.unmatched.includes('cusine'));",
+            "  assert.ok(local.unmatched.includes('hafer cusine'));",
+          )
+          tests = tests.replace(
+            "  assert.deepEqual(estimate.unmatched, ['kong strong energy drink', 'proteinriegel']);",
+            "  assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);\\n  assert.ok(estimate.components.some(component => component.foodName === 'Proteinriegel'));",
+          )
+          if 'gruppiert unbekannte Produktnamen zu einer einzigen Produktsuche' not in tests:
+            tests += r"""
+          
+          test('gruppiert unbekannte Produktnamen zu einer einzigen Produktsuche', () => {
+            const estimate = estimateMealFromText('Ich habe heute einen Kong Strong Energy Drink (500 ml) getrunken.');
+            assert.deepEqual(estimate.components, []);
+            assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
+          });
+
+          test('trennt verschiedene Produkte, behält aber mehrteilige Marken- und Produktnamen zusammen', () => {
+            const estimate = estimateMealFromText('2 Eier mit Toast und danach ein Kong Strong Energy Drink sowie ein Proteinriegel.');
+            assert.ok(estimate.components.some(component => component.foodName === 'Ei'));
+            assert.ok(estimate.components.some(component => component.foodName === 'Toastbrot'));
+            assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
+            assert.ok(estimate.components.some(component => component.foodName === 'Proteinriegel'));
+          });
+
+          test('erkennt bekannte Lebensmittel in ganzen Sätzen ohne KI und gruppiert nur unbekannte Produkte', () => {
+            const estimate = estimateMealFromText('Zum Frühstück hatte ich 200 g Skyr mit einer Banane. Später habe ich einen Kong Strong Energy Drink getrunken.');
+            assert.ok(estimate.components.some(component => component.foodName === 'Skyr natur'));
+            assert.ok(estimate.components.some(component => component.foodName === 'Banane'));
+            assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
+          });
+          """
+          test_path.write_text(tests)
+          print('Local phrase parser, local-first analysis, and persistent search cache applied')
+          PY
       - name: Validate backend syntax
         working-directory: pookalories-app
         run: node --check server/index.js
