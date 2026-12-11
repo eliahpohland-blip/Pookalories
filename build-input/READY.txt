@@ -1,1 +1,1 @@
-Pookalories 0.7.4 verified archive; deterministic chunk ordering; retry build.
+Pookalories 0.7.4 verified archive; final segment restored; build web and Android APK.
