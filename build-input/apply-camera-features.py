@@ -3780,7 +3780,7 @@ main = main_path.read_text()
 main = replace_once(
     main,
     "import App from './App';",
-    "import App from './App';\\nimport LiveUpdateManager from './components/LiveUpdateManager';",
+    "import App from './App';\nimport LiveUpdateManager from './components/LiveUpdateManager';",
     "root-level live updater import",
 )
 main = replace_once(
