@@ -3828,3 +3828,155 @@ styles_path.write_text(styles_path.read_text() + r'''
 ''')
 
 print('Applied Pookalories 0.10.4: Capacitor 7-compatible live-update engine, safe app-ready acknowledgement and update screen.')
+
+
+
+# 0.10.5: Pookie mascot branding for Android launcher and PWA.
+package = json.loads(package_path.read_text())
+package["version"] = "0.10.5"
+package.setdefault("devDependencies", {})["@capacitor/assets"] = "^4.0.0"
+package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
+
+assets_path = root / "assets"
+assets_path.mkdir(parents=True, exist_ok=True)
+logo_svg = r'''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B18AF7"/>
+      <stop offset=".48" stop-color="#8B5CE6"/>
+      <stop offset="1" stop-color="#6331B5"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".35" r=".7">
+      <stop offset="0" stop-color="#E9D5FF" stop-opacity=".66"/>
+      <stop offset="1" stop-color="#9B6BEA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1=".2" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#F0DFFF"/>
+      <stop offset=".33" stop-color="#C9AEFF"/>
+      <stop offset=".72" stop-color="#A78BFA"/>
+      <stop offset="1" stop-color="#8E6BE4"/>
+    </linearGradient>
+    <linearGradient id="ear" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B294F5"/>
+      <stop offset=".5" stop-color="#9675EA"/>
+      <stop offset="1" stop-color="#704FC5"/>
+    </linearGradient>
+    <linearGradient id="innerEar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F5E9FF"/>
+      <stop offset="1" stop-color="#D6BDF8"/>
+    </linearGradient>
+    <linearGradient id="feet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD8ED"/>
+      <stop offset="1" stop-color="#EBA8D0"/>
+    </linearGradient>
+    <radialGradient id="cheek" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#FFC7E1"/>
+      <stop offset="1" stop-color="#F08FBD"/>
+    </radialGradient>
+    <radialGradient id="shine" cx=".25" cy=".18" r=".9">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="24"/>
+      <feOffset dy="18"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 .19 0 0 0 0 .08 0 0 0 0 .34 0 0 0 .38 0"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="softShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="230" fill="url(#background)"/>
+  <rect width="1024" height="1024" rx="230" fill="url(#glow)"/>
+  <ellipse cx="512" cy="930" rx="330" ry="48" fill="#3C1D79" opacity=".28" filter="url(#softShadow)"/>
+
+  <g filter="url(#shadow)">
+    <!-- Ears sit behind the head. -->
+    <g>
+      <ellipse cx="256" cy="325" rx="91" ry="176" transform="rotate(-27 256 325)" fill="url(#ear)"/>
+      <ellipse cx="260" cy="328" rx="39" ry="125" transform="rotate(-27 260 328)" fill="url(#innerEar)" opacity=".92"/>
+      <ellipse cx="768" cy="325" rx="91" ry="176" transform="rotate(27 768 325)" fill="url(#ear)"/>
+      <ellipse cx="764" cy="328" rx="39" ry="125" transform="rotate(27 764 328)" fill="url(#innerEar)" opacity=".92"/>
+    </g>
+
+    <!-- Small arms. -->
+    <ellipse cx="161" cy="684" rx="84" ry="119" transform="rotate(19 161 684)" fill="url(#ear)"/>
+    <ellipse cx="863" cy="684" rx="84" ry="119" transform="rotate(-19 863 684)" fill="url(#ear)"/>
+
+    <!-- Main soft round body. -->
+    <ellipse cx="512" cy="594" rx="366" ry="392" fill="url(#body)"/>
+    <ellipse cx="382" cy="360" rx="190" ry="116" fill="url(#shine)" opacity=".42"/>
+
+    <!-- Rosy feet. -->
+    <ellipse cx="374" cy="900" rx="119" ry="66" transform="rotate(9 374 900)" fill="url(#feet)"/>
+    <ellipse cx="650" cy="900" rx="119" ry="66" transform="rotate(-9 650 900)" fill="url(#feet)"/>
+    <ellipse cx="356" cy="882" rx="57" ry="20" fill="#FFF1FA" opacity=".28"/>
+    <ellipse cx="668" cy="882" rx="57" ry="20" fill="#FFF1FA" opacity=".28"/>
+
+    <!-- Face. -->
+    <ellipse cx="398" cy="535" rx="28" ry="48" fill="#33264D"/>
+    <ellipse cx="626" cy="535" rx="28" ry="48" fill="#33264D"/>
+    <ellipse cx="389" cy="518" rx="9" ry="13" fill="#FFFFFF" opacity=".98"/>
+    <ellipse cx="617" cy="518" rx="9" ry="13" fill="#FFFFFF" opacity=".98"/>
+    <ellipse cx="314" cy="612" rx="69" ry="38" fill="url(#cheek)" opacity=".94"/>
+    <ellipse cx="710" cy="612" rx="69" ry="38" fill="url(#cheek)" opacity=".94"/>
+    <path d="M470 646 Q512 689 554 646" fill="none" stroke="#33264D" stroke-width="15" stroke-linecap="round"/>
+    <path d="M482 651 Q512 673 542 651" fill="none" stroke="#5B4778" stroke-width="4" stroke-linecap="round" opacity=".42"/>
+  </g>
+</svg>'''
+(assets_path / "logo.svg").write_text(logo_svg)
+
+# Give Vite/Capacitor a PWA manifest so the asset generator can populate it.
+public_path = root / "public"
+public_path.mkdir(parents=True, exist_ok=True)
+manifest_path = public_path / "manifest.webmanifest"
+manifest = {
+    "id": "/Pookalories/",
+    "name": "Pookalories",
+    "short_name": "Pookalories",
+    "description": "Dein kostenloses Ernährungstagebuch.",
+    "start_url": "/Pookalories/",
+    "scope": "/Pookalories/",
+    "display": "standalone",
+    "background_color": "#8B5CE6",
+    "theme_color": "#8B5CE6",
+    "icons": []
+}
+manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+
+# Use one mascot in the login flow, navigation and application launcher.
+app = app_path.read_text()
+app = replace_once(
+    app,
+    "import AppTutorial from './components/AppTutorial';",
+    "import AppTutorial from './components/AppTutorial';\nimport pookieLogo from '../assets/logo.svg';",
+    "Pookie logo import",
+)
+app = app.replace(
+    '<div className="brand-mark">p.</div>',
+    '<div className="brand-mark"><img src={pookieLogo} alt="" /></div>',
+)
+if app.count('src={pookieLogo}') != 5:
+    raise SystemExit("Pookie logo: expected 5 brand marks to be replaced, found " + str(app.count('src={pookieLogo}')))
+app_path.write_text(app)
+
+# The browser titlebar favicon and install prompt now use the same mascot.
+index_path = root / "index.html"
+html = index_path.read_text()
+html = replace_once(html, '<meta name="theme-color" content="#f7f6fa" />',
+                    '<meta name="theme-color" content="#8B5CE6" />',
+                    "Pookalories browser theme color")
+html = replace_once(html, '    <title>Pookalories — Eat better. Track smarter.</title>',
+                    '    <link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="icon" type="image/webp" sizes="48x48" href="/icons/icon-48.webp" />\n    <link rel="apple-touch-icon" href="/icons/icon-192.webp" />\n    <title>Pookalories — Eat better. Track smarter.</title>',
+                    "Pookalories PWA icon links")
+index_path.write_text(html)
+
+styles_path.write_text(styles_path.read_text() + r'''
+/* 0.10.5: consistent Pookie mascot branding. */
+.brand-mark{overflow:hidden;padding:0!important;flex:0 0 auto}
+.brand-mark img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+''')
+
+print('Applied Pookalories 0.10.5: Pookie mascot branding, web manifest and icon source.')
