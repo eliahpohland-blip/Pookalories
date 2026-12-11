@@ -3679,7 +3679,7 @@ export default function LiveUpdateManager() {
 
   const webRelease = manifest?.web;
   const nativeRelease = manifest?.android;
-  const isMandatory = (state === 'native' && Boolean(nativeRelease?.mandatory || (nativeRelease?.minVersion && compareVersions(appVersion, nativeRelease.minVersion) < 0))) || (state === 'available' && Boolean(webRelease?.mandatory));
+  const isMandatory = (state === 'native' && Boolean(nativeRelease?.mandatory || (nativeRelease?.minVersion && compareVersions(appVersion, nativeRelease.minVersion) < 0))) || (['available', 'downloading', 'error'].includes(state) && Boolean(webRelease?.mandatory));
 
   async function installWebUpdate() {
     if (!webRelease?.url || !webRelease.version || state === 'downloading') return;
@@ -3699,7 +3699,6 @@ export default function LiveUpdateManager() {
       setState('ready');
       await listenerRef.current?.remove().catch(() => undefined);
       listenerRef.current = null;
-      await CapacitorUpdater.reload();
     } catch (error) {
       await listenerRef.current?.remove().catch(() => undefined);
       listenerRef.current = null;
