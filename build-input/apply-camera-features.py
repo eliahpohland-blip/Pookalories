@@ -17,8 +17,8 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 # Version and dependencies.
 package = json.loads(package_path.read_text())
 package["version"] = "0.9.8"
-deps["three"] = "^0.170.0"
 deps = package.setdefault("dependencies", {})
+deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
 deps["barcode-detector"] = "^3.2.5"
