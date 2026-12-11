@@ -1,1 +1,1 @@
-Pookalories 0.7.4 verified archive; Health Connect Capacitor 7 API and Android minSdk 26 configured. Publish Web and APK.
+Pookalories 0.8.0 release: AI photo meal recognition, live barcode scanning, German dictation; retain Health Connect. Build and publish Web and Android APK.
