@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.1"
+package["version"] = "0.9.2"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -585,17 +585,12 @@ app = replace_once(app,
 "FoodsPage live scanner button")
 
 
-# First launch shows login or guest entry. The guest choice is remembered on this device.
+# Every launch checks for a signed-in account; guest access lasts only for the current app session.
 app = replace_once(app, "  const [ready, setReady] = useState(false);\n", "  const [ready, setReady] = useState(false);\n  const [entryMode, setEntryMode] = useState<'checking' | 'welcome' | 'guest' | 'authenticated'>('checking');\n", "entry mode state")
 app = replace_once(app, "      await Promise.all([refreshDaily(today()), refreshSavedFoods(), refreshHistory()]); setReady(true);", """      await Promise.all([refreshDaily(today()), refreshSavedFoods(), refreshHistory()]);
       const { data: authData, error: authError } = await supabase.auth.getSession();
       if (authError) throw authError;
-      if (authData.session?.user) setEntryMode('authenticated');
-      else {
-        let savedChoice = '';
-        try { savedChoice = localStorage.getItem('pookalories.entry-choice.v1') || ''; } catch { /* restricted storage */ }
-        setEntryMode(savedChoice === 'guest' ? 'guest' : 'welcome');
-      }
+      setEntryMode(authData.session?.user ? 'authenticated' : 'welcome');
       setReady(true);""", "entry mode initialization")
 app = replace_once(app, """    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
@@ -633,10 +628,7 @@ app = replace_once(app, """  if (!ready || !profile) return <div className="load
           <div><CheckCircle2 size={17}/><span>Kostenlos nutzbar – auch ohne Konto</span></div>
         </div>
       </section>
-      <div className="entry-auth-panel"><AuthPanel variant="welcome" onGuestContinue={() => {
-        try { localStorage.setItem('pookalories.entry-choice.v1', 'guest'); } catch { /* local mode remains usable */ }
-        setEntryMode('guest');
-      }}/></div>
+      <div className="entry-auth-panel"><AuthPanel variant="welcome" onGuestContinue={() => setEntryMode('guest')}/></div>
     </div>
     <p className="entry-footnote">Ohne Login bleiben deine Daten auf diesem Gerät. Mit einem Konto kannst du sie zwischen Geräten synchronisieren.</p>
   </div>;
@@ -1638,4 +1630,4 @@ migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
 
-print('Applied Pookalories 0.9.1 community, recipe rotation, photo, barcode and dictation features.')
+print('Applied Pookalories 0.9.2 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
