@@ -658,7 +658,10 @@ auth = replace_once(auth, "export default function AuthPanel() {", """type AuthP
 
 export default function AuthPanel({ variant = 'settings', onAuthSuccess, onGuestContinue }: AuthPanelProps) {""", "AuthPanel props")
 auth = replace_once(auth, "setUser(session?.user ?? null);\n      if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {", "setUser(session?.user ?? null);\n      if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {\n        onAuthSuccess?.();", "AuthPanel state listener")
-auth = replace_once(auth, "setUser(data.session?.user ?? null);\n          setMessage('Google-Anmeldung erfolgreich.');", "setUser(data.session?.user ?? null);\n          onAuthSuccess?.();\n          setMessage('Google-Anmeldung erfolgreich.');", "AuthPanel OAuth callback")
+google_callback = "setUser(data.session?.user ?? null);\n          setMessage('Google-Anmeldung erfolgreich.');"
+if auth.count(google_callback) != 2:
+    raise SystemExit(f"AuthPanel OAuth callback: expected 2 matching branches, found {auth.count(google_callback)}")
+auth = auth.replace(google_callback, "setUser(data.session?.user ?? null);\n          onAuthSuccess?.();\n          setMessage('Google-Anmeldung erfolgreich.');")
 auth = replace_once(auth, "if (active) setUser(data.session?.user ?? null);", "if (active) {\n          setUser(data.session?.user ?? null);\n          if (data.session?.user) onAuthSuccess?.();\n        }", "AuthPanel restored session")
 auth = replace_once(auth, "setUser(data.session ? data.user : null);\n        setMessage(data.session", "setUser(data.session ? data.user : null);\n        if (data.session?.user) onAuthSuccess?.();\n        setMessage(data.session", "AuthPanel signup")
 auth = replace_once(auth, "setUser(data.user);\n        setMessage('Anmeldung erfolgreich.", "setUser(data.user);\n        onAuthSuccess?.();\n        setMessage('Anmeldung erfolgreich.", "AuthPanel login")
