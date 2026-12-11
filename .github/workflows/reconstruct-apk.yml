@@ -1669,7 +1669,7 @@ jobs:
           });
           const unmatched = remaining.join('')
             .replace(/[0-9.,]+/g, ' ')
-            .replace(/\b(?:kg|g|ml|l|el|tl|stk|x)\\b/giu, ' ')
+            .replace(/\b(?:kg|g|ml|l|el|tl|stk|x)\b/giu, ' ')
             .replace(/[^\p{L}]+/gu, ' ')
             .split(/\s+/)
             .map(token => token.trim().toLocaleLowerCase('de-DE'))
@@ -1694,11 +1694,11 @@ jobs:
           const phrases: string[] = [];
           const cleanedSegments = remaining.join('')
             .replace(/[0-9.,]+/g, ' ')
-            .replace(/\b(?:kg|g|ml|l|el|tl|stk|x)\\b/giu, ' ')
+            .replace(/\b(?:kg|g|ml|l|el|tl|stk|x)\b/giu, ' ')
             .split(/[.!?;,\n\r]+/g);
 
           for (const segment of cleanedSegments) {
-            const tokens = segment.match(/[\p{L}]+(?:[-'][\\p{L}]+)*/gu) ?? [];
+            const tokens = segment.match(/[\p{L}]+(?:[-'][\p{L}]+)*/gu) ?? [];
             let phrase: string[] = [];
             const flushPhrase = () => {
               if (!phrase.length) return;
