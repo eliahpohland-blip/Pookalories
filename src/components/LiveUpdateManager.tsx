@@ -49,6 +49,7 @@ export default function LiveUpdateManager() {
   const [currentWebVersion, setCurrentWebVersion] = useState('');
   const [progress, setProgress] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
+  const [errorDetails, setErrorDetails] = useState('');
   const listenerRef = useRef<{ remove: () => Promise<void> } | null>(null);
 
   useEffect(() => {
@@ -124,6 +125,7 @@ export default function LiveUpdateManager() {
   async function installWebUpdate() {
     if (!webRelease?.url || !webRelease.version || state === 'downloading') return;
     setErrorMessage('');
+    setErrorDetails('');
     setProgress(0);
     setState('downloading');
     try {
@@ -142,7 +144,25 @@ export default function LiveUpdateManager() {
     } catch (error) {
       await listenerRef.current?.remove().catch(() => undefined);
       listenerRef.current = null;
-      setErrorMessage(error instanceof Error ? error.message : 'Das Update konnte nicht installiert werden.');
+      const errorText = error instanceof Error ? error.message : String(error ?? 'Unbekannter Fehler');
+      const details = {
+        appVersion,
+        currentWebVersion,
+        targetVersion: webRelease.version,
+        downloadUrl: webRelease.url,
+        platform: Capacitor.getPlatform(),
+        pluginVersion: await CapacitorUpdater.getPluginVersion().catch(() => 'unavailable'),
+        error: errorText,
+        errorProperties: error && typeof error === 'object'
+          ? Object.getOwnPropertyNames(error).reduce((result, key) => {
+              result[key] = String(error[key]);
+              return result;
+            }, {})
+          : {},
+      };
+      console.error('Pookalories OTA diagnostic:', details);
+      setErrorMessage(errorText);
+      setErrorDetails(JSON.stringify(details, null, 2));
       setState('error');
     }
   }
@@ -204,7 +224,14 @@ export default function LiveUpdateManager() {
       </button> : <button className="pookalories-update-primary" type="button" onClick={() => void installWebUpdate()} disabled={state === 'downloading'}>
         {state === 'downloading' ? <><RefreshCw className="update-spin" size={17}/> Wird heruntergeladen …</> : <><Download size={17}/> Jetzt aktualisieren</>}
       </button>}
-      {state === 'error' && <button className="pookalories-update-secondary" type="button" onClick={() => setState('available')}>Erneut versuchen</button>}
+      {state === 'error' && <>
+        <button className="pookalories-update-secondary" type="button" onClick={() => setState('available')}>Erneut versuchen</button>
+        <details className="pookalories-update-diagnostics">
+          <summary>Technische Fehlerdetails anzeigen</summary>
+          <pre>{errorDetails}</pre>
+          <button type="button" onClick={() => void navigator.clipboard?.writeText(errorDetails)}>Fehlerdetails kopieren</button>
+        </details>
+      </>}
       {state !== 'native' && state !== 'error' && <div className="pookalories-update-safe"><ShieldCheck size={14}/> Deine getrackten Daten und dein Konto bleiben erhalten.</div>}
       {state === 'native' && <small className="pookalories-update-installer-note">Nach dem Download bitte im Android-Installationsfenster auf „Aktualisieren“ tippen.</small>}
     </section>
