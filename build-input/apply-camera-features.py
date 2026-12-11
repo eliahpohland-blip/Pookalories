@@ -427,7 +427,7 @@ export async function prepareMealPhoto(file: File): Promise<PreparedMealPhoto> {
 
 # Wire capture controls into the diary and foods search.
 app = app_path.read_text()
-app = replace_once(app, "import { App as CapacitorApp } from '@capacitor/app';\n", "import { App as CapacitorApp } from '@capacitor/app';\nimport MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';\nimport CommunityHub from './components/CommunityHub';\nimport FriendsHub from './components/FriendsHub';\nimport { markCommunityAction } from './lib/communityState';\nimport { prepareMealPhoto } from './lib/mealPhoto';\nimport 'barcode-detector/polyfill';\n", "App imports")
+app = replace_once(app, "import { App as CapacitorApp } from '@capacitor/app';\n", "import { App as CapacitorApp } from '@capacitor/app';\nimport { Users } from 'lucide-react';\nimport MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';\nimport CommunityHub from './components/CommunityHub';\nimport FriendsHub from './components/FriendsHub';\nimport { markCommunityAction } from './lib/communityState';\nimport { prepareMealPhoto } from './lib/mealPhoto';\nimport 'barcode-detector/polyfill';\n", "App imports")
 
 app = replace_once(app, "  const [mealSuggestionLookups, setMealSuggestionLookups] = useState<Record<string, MealSuggestionLookup>>({});\n", "  const [mealSuggestionLookups, setMealSuggestionLookups] = useState<Record<string, MealSuggestionLookup>>({});\n  const [mealPhotoPreview, setMealPhotoPreview] = useState('');\n", "photo state")
 
@@ -716,7 +716,7 @@ app = replace_once(app, "const pageTitles: Record<Page, string> =", vegan_catalo
 
 
 # Wire the additional community pages and the recipe-rotation UI into the generated App.
-app = replace_once(app, "ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2,\\n  Utensils", "ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2, Users,\\n  Utensils", "Users icon import")
+# Users is imported as a separate lucide-react named import above.
 
 old_recipe_sig = """function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, onUse }: { recipes: RecipeIdea[]; loading: boolean; error: string; expanded: string[]; onToggle: (id: string) => void; onRefresh: () => void; onUse: (recipe: RecipeIdea) => void }) {"""
 new_recipe_sig = """function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, onUse, veganOnly, onVeganOnlyChange, activeMeal, nextMeal, countdown }: {
