@@ -1,4 +1,4 @@
-name: Build and publish Pookalories 0.7.4
+name: Build and publish Pookalories 0.8.0
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: pookalories-0-7-4-release
+  group: pookalories-0-8-0-release
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
           mkdir -p pookalories-app
           tar -xJf /tmp/pookalories-0.7.4.tar.xz -C pookalories-app
           test -f pookalories-app/package.json
-          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.7.4') process.exit(1); console.log('Building Pookalories '+p.version)"
+          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.8.0') process.exit(1); console.log('Building Pookalories '+p.version)"
           cat > pookalories-app/src/lib/healthConnect.ts <<'EOF'
           import { Capacitor } from '@capacitor/core';
           import { Health } from '@capgo/capacitor-health';
@@ -69,6 +69,9 @@ jobs:
           }
           EOF
 
+      - name: Apply photo, barcode and dictation features
+        run: python3 build-input/apply-camera-features.py pookalories-app
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -106,8 +109,8 @@ jobs:
 
           gradle = Path('android/app/build.gradle')
           text = gradle.read_text()
-          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 704', text, count=1)
-          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.7.4"', text, count=1)
+          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 800', text, count=1)
+          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.8.0"', text, count=1)
           if not code_count or not name_count:
               raise SystemExit('Could not set Android versionCode/versionName')
           gradle.write_text(text)
@@ -157,7 +160,27 @@ jobs:
               ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.BROWSABLE'})
               ET.SubElement(intent_filter, 'data', {android + 'scheme': 'pookalories', android + 'host': 'auth', android + 'path': '/callback'})
           tree.write(path, encoding='utf-8', xml_declaration=True)
-          print('Android version set to 0.7.4; OAuth deep link registered')
+          print('Android version set to 0.8.0; OAuth deep link registered')
+          PY
+
+      - name: Add Android camera permission for live barcode scanning
+        working-directory: pookalories-app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          android = '{http://schemas.android.com/apk/res/android}'
+          tree = ET.parse(path)
+          root = tree.getroot()
+          exists = any(item.get(android + 'name') == 'android.permission.CAMERA' for item in root.findall('uses-permission'))
+          if not exists:
+              permission = ET.Element('uses-permission', {android + 'name': 'android.permission.CAMERA'})
+              app_index = next((index for index, item in enumerate(list(root)) if item.tag == 'application'), len(root))
+              root.insert(app_index, permission)
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print('Android camera permission configured')
           PY
 
       - name: Sync Capacitor and Health Connect plugin
@@ -191,14 +214,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b render-deploy
           git add -A
-          git commit -m "Deploy Pookalories 0.7.4 backend source"
+          git commit -m "Deploy Pookalories 0.8.0 backend source"
           git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin render-deploy
 
       - name: Upload installable Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.7.4-Android-APK
+          name: Pookalories-0.8.0-Android-APK
           path: pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -206,7 +229,7 @@ jobs:
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.7.4-Web-Build
+          name: Pookalories-0.8.0-Web-Build
           path: pookalories-app/dist
           if-no-files-found: error
           retention-days: 30
