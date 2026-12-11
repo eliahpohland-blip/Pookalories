@@ -1720,6 +1720,22 @@ jobs:
               meal = meal[:match.start()] + normalized_block + meal[match.end():]
               meal_path.write_text(meal)
 
+              merge_anchor = '  const fallbackUnknown = local.unmatched.filter(item =>'
+              merge_replacement = """  const resolvedWords = new Set(resolvedTerms.flatMap(term => term.split(' ')));
+              const fallbackUnknown = local.unmatched.filter(item => {
+                const normalizedItem = normalize(item);
+                const words = normalizedItem.split(' ').filter(Boolean);
+                const fullyResolved = resolvedTerms.includes(normalizedItem)
+                  || (words.length > 0 && words.every(word => resolvedWords.has(word)));
+                return !fullyResolved
+                  && !addedNames.some(name => name.includes(normalizedItem) || normalizedItem.includes(name))
+                  && !unresolved.some(name => normalize(name) === normalizedItem);
+              });"""
+              if merge_anchor not in meal:
+                raise SystemExit('AI phrase-resolution anchor not found in mealEstimator.ts')
+              meal = meal.replace(merge_anchor, merge_replacement, 1)
+              meal_path.write_text(meal)
+
           app_path = Path('src/App.tsx')
           app = app_path.read_text()
           app = app.replace(
@@ -1839,6 +1855,11 @@ jobs:
             assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
           });
           """
+          tests = re.sub(
+            r"assert\.ok\(local\.unmatched\.includes\('hafer'\)\);\s*assert\.ok\(local\.unmatched\.includes\('cusine'\)\);",
+            "assert.ok(local.unmatched.includes('hafer cusine'));",
+            tests,
+          )
           test_path.write_text(tests)
           print('Local phrase parser, local-first analysis, and persistent search cache applied')
           PY
