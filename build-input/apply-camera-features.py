@@ -867,7 +867,8 @@ community_hub_file = root / "src/components/CommunityHub.tsx"
 community_hub_file.write_text(r'''import { useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, Check, CheckCircle2, Coins, Heart, ShoppingBag, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';
 import { db } from '../db';
-import { getCommunityState, saveCommunityState, type CommunityState } from '../lib/communityState';
+import { getCommunityState, saveCommunityState } from '../lib/communityState';
+import type { CommunityState } from '../types';
 import type { DiaryEntry, FoodProduct, WaterEntry, WorkoutSession } from '../types';
 import { supabase } from '../lib/supabase';
 
