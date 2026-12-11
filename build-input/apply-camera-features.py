@@ -1838,11 +1838,12 @@ buy_function = """  function buy(item: ShopItem) {
     const owned = current.ownedItems.includes(item.id);
 
     if (owned) {
-      if (equipped[item.slot] === item.id) delete equipped[item.slot];
+      const wasEquipped = equipped[item.slot] === item.id;
+      if (wasEquipped) delete equipped[item.slot];
       else equipped[item.slot] = item.id;
       const next = { ...current, equippedItems: equipped, equippedItem: equipped.head ?? '' };
       saveCommunityState(next); setState(next);
-      setShopMessage(equipped[item.slot] === item.id ? item.name + ' angezogen.' : item.name + ' abgelegt.');
+      setShopMessage(wasEquipped ? item.name + ' abgelegt.' : item.name + ' angezogen.');
       return;
     }
 
@@ -1878,7 +1879,7 @@ hub = hub.replace(
 )
 hub = hub.replace(
     "import { Award, BookOpen, Check, CheckCircle2, Coins, Heart, ShoppingBag, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';",
-    "import { Award, BookOpen, Check, CheckCircle2, Coins, Heart, ShoppingBag, Shirt, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';"
+    "import { Award, BookOpen, Check, CheckCircle2, Coins, Gift, Heart, LockKeyhole, ShoppingBag, Shirt, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';"
 )
 shop_start = hub.find("    {activeTab === 'shop' &&")
 shop_end = hub.find("    {activeTab === 'history' &&", shop_start)
