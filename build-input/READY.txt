@@ -1,1 +1,1 @@
-Pookalories 0.7.4 source archive verified byte-for-byte; build web and Android APK.
+Pookalories 0.7.4 verified archive; deterministic chunk ordering; retry build.
