@@ -63,11 +63,14 @@ jobs:
             find . -maxdepth 3 -type f -name '*.zip' -not -path './node_modules/*' -print
             exit 1
           fi
-          mkdir -p dist/ota
-          cp "$BUNDLE_PATH" "dist/ota/$BUNDLE_NAME.zip"
+          mkdir -p /tmp/pookalories-live
+          cp "$BUNDLE_PATH" "/tmp/pookalories-live/$BUNDLE_NAME.zip"
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "ota_version=$OTA_VERSION" >> "$GITHUB_OUTPUT"
           echo "bundle_name=$BUNDLE_NAME.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Build browser version for GitHub Pages
+        run: npm run build -- --base=/Pookalories/
 
       - name: Preserve existing native release metadata
         run: |
@@ -87,6 +90,8 @@ jobs:
           let previous = {};
           try { previous = JSON.parse(fs.readFileSync('/tmp/previous-update-manifest.json', 'utf8')); } catch {}
           const base = 'https://pookalories.github.io/Pookalories/ota/';
+          fs.mkdirSync('dist/ota', { recursive: true });
+          fs.copyFileSync('/tmp/pookalories-live/' + process.env.BUNDLE_NAME, 'dist/ota/' + process.env.BUNDLE_NAME);
           const manifest = {
             schemaVersion: 1,
             generatedAt: new Date().toISOString(),
