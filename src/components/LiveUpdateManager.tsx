@@ -153,12 +153,8 @@ export default function LiveUpdateManager() {
         platform: Capacitor.getPlatform(),
         pluginVersion: await CapacitorUpdater.getPluginVersion().catch(() => 'unavailable'),
         error: errorText,
-        errorProperties: error && typeof error === 'object'
-          ? Object.getOwnPropertyNames(error).reduce((result, key) => {
-              result[key] = String(error[key]);
-              return result;
-            }, {})
-          : {},
+        errorName: error instanceof Error ? error.name : typeof error,
+        errorStack: error instanceof Error ? error.stack : undefined,
       };
       console.error('Pookalories OTA diagnostic:', details);
       setErrorMessage(errorText);
