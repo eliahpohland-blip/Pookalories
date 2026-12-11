@@ -1727,16 +1727,14 @@ jobs:
             "import { estimateMealFromText, recalculateMealComponent, summarizeMealEstimate } from './lib/mealEstimator';",
           )
 
-          old_search = """  async function runFoodSearch() {
-            if (searchText.trim().length < 2) { setSearchError('Bitte mindestens zwei Zeichen eingeben.'); return; }
-            setSearching(true); setSearchError(''); setFoods([]);
-            try { setFoods(await searchOpenFoodFacts(searchText.trim())); }
-            catch (e) { setSearchError(e instanceof Error ? e.message : 'Suche fehlgeschlagen.'); }
-            finally { setSearching(false); }
-          }
-          """
-          new_search = """  async function runFoodSearch() {
-            const query = searchText.trim().replace(/\\s+/g, ' ');
+          start_search = app.find('  async function runFoodSearch() {')
+          end_search = app.find('\n  async function runBarcodeSearch()', start_search)
+          if start_search < 0 or end_search < 0:
+            raise SystemExit('runFoodSearch function boundaries not found in App.tsx')
+
+          new_search = r"""
+          async function runFoodSearch() {
+            const query = searchText.trim().replace(/\s+/g, ' ');
             if (query.length < 2) { setSearchError('Bitte mindestens zwei Zeichen eingeben.'); return; }
 
             const normalizedQuery = query.toLocaleLowerCase('de-DE');
@@ -1765,10 +1763,9 @@ jobs:
             } finally { setSearching(false); }
           }
           """
-          if 'Show personal foods immediately while Open Food Facts loads' not in app:
-            if old_search not in app:
-              raise SystemExit('runFoodSearch block not found in App.tsx')
-            app = app.replace(old_search, new_search, 1)
+          normalized_search = textwrap.dedent(new_search).strip()
+          normalized_search = "\n".join("  " + line for line in normalized_search.splitlines())
+          app = app[:start_search] + normalized_search + app[end_search:]
 
           start = app.find('  async function analyzeMealDescription() {')
           end = app.find('  async function searchUnknownMealTerm(term: string) {', start)
