@@ -1874,10 +1874,10 @@ hub = hub.replace(
     '<div className="community-mascot-stage"><Pookie3DView equippedItems={equippedItems} compact onTap={() => setActiveTab("wardrobe")}/><div className="community-mascot-mood">'
 )
 hub = hub.replace(
-    '<button className={activeTab === \\'shop\\' ? \\'active\\' : \\'\\'} onClick={() => setActiveTab(\\'shop\\')}><ShoppingBag size={15}/> Shop</button>',
-    '<button className={activeTab === \\'wardrobe\\' ? \\'active\\' : \\'\\'} onClick={() => setActiveTab(\\'wardrobe\\')}><Shirt size={15}/> Wardrobe</button>\n      <button className={activeTab === \\'shop\\' ? \\'active\\' : \\'\\'} onClick={() => setActiveTab(\\'shop\\')}><ShoppingBag size={15}/> Shop</button>'
-)
-hub = hub.replace(
+    """<button className={activeTab === 'shop' ? 'active' : ''} onClick={() => setActiveTab('shop')}><ShoppingBag size={15}/> Shop</button>""",
+    """<button className={activeTab === 'wardrobe' ? 'active' : ''} onClick={() => setActiveTab('wardrobe')}><Shirt size={15}/> Wardrobe</button>
+      <button className={activeTab === 'shop' ? 'active' : ''} onClick={() => setActiveTab('shop')}><ShoppingBag size={15}/> Shop</button>"""
+)hub = hub.replace(
     "import { Award, BookOpen, Check, CheckCircle2, Coins, Heart, ShoppingBag, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';",
     "import { Award, BookOpen, Check, CheckCircle2, Coins, Gift, Heart, LockKeyhole, ShoppingBag, Shirt, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';"
 )
