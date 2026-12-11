@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: pookalories-0-10-4-release
+  group: pookalories-pages
   cancel-in-progress: false
 
 jobs:
