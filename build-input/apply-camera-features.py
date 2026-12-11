@@ -716,7 +716,7 @@ app = replace_once(app, "const pageTitles: Record<Page, string> =", vegan_catalo
 
 
 # Wire the additional community pages and the recipe-rotation UI into the generated App.
-app = replace_once(app, "  Star, Sun, Trash2,\\n  Utensils", "  Star, Sun, Trash2, Users,\\n  Utensils", "Users icon import")
+app = replace_once(app, "ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2,\\n  Utensils", "ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2, Users,\\n  Utensils", "Users icon import")
 
 old_recipe_sig = """function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, onUse }: { recipes: RecipeIdea[]; loading: boolean; error: string; expanded: string[]; onToggle: (id: string) => void; onRefresh: () => void; onUse: (recipe: RecipeIdea) => void }) {"""
 new_recipe_sig = """function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, onUse, veganOnly, onVeganOnlyChange, activeMeal, nextMeal, countdown }: {
