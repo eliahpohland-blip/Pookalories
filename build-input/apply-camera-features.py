@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.2"
+package["version"] = "0.9.3"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -1630,4 +1630,4 @@ migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
 
-print('Applied Pookalories 0.9.2 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
+print('Applied Pookalories 0.9.3 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
