@@ -1,1 +1,1 @@
-Pookalories 0.8.3 scanner UI fix: Android uses only the native Google ML Kit scanner UI; remove automatic secondary WebView camera overlay. Browser retains one explicit video-based scanner. Retain photo tracking, dictation and Health Connect.
+Pookalories 0.8.3 scanner UI fix: Android uses only the native Google ML Kit scanner UI; remove automatic secondary WebView camera overlay. Browser retains one explicit video-based scanner. Generated package and Android versions match 0.8.3. Retain photo tracking, dictation and Health Connect.
