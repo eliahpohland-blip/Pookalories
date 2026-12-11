@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.10.1"
+package["version"] = "0.10.2"
 deps = package.setdefault("dependencies", {})
 deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
@@ -2853,3 +2853,596 @@ styles_path.write_text(styles_path.read_text() + r'''
 ''')
 
 print('Applied Pookalories 0.10.1 three-step login -> Google AI Studio -> Gemini key -> dashboard flow.')
+
+
+# 0.10.2: interactive first-run app tour and account-synced Gemini credentials.
+account_settings_component = r'''import { supabase } from './supabase';
+import { getAiApiKey, setAiApiKey } from './api';
+
+const TABLE = 'pookalories_account_settings';
+const LOCAL_KEY_ACCOUNT = 'pookalories.gemini-key-account-id';
+const ACTIVE_ACCOUNT = 'pookalories.active-account-id';
+
+export type PookaloriesAccountSettings = {
+  userId: string;
+  hasGeminiKey: boolean;
+  tutorialCompleted: boolean;
+};
+
+function readStorage(key: string): string {
+  try { return localStorage.getItem(key) || ''; } catch { return ''; }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch { /* The account table remains the source of truth. */ }
+}
+
+async function currentUserId(): Promise<string> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const userId = data.session?.user?.id;
+  if (!userId) throw new Error('Bitte melde dich zuerst bei deinem Pookalories-Konto an.');
+  return userId;
+}
+
+async function updateOrInsert(userId: string, patch: Record<string, unknown>): Promise<void> {
+  const values = { ...patch, updated_at: new Date().toISOString() };
+  const { data, error } = await supabase
+    .from(TABLE)
+    .update(values)
+    .eq('user_id', userId)
+    .select('user_id')
+    .maybeSingle();
+  if (error) throw error;
+  if (data) return;
+
+  const { error: insertError } = await supabase
+    .from(TABLE)
+    .insert({ user_id: userId, tutorial_completed: false, ...values });
+  if (!insertError) return;
+  if (insertError.code !== '23505') throw insertError;
+
+  const { error: retryError } = await supabase
+    .from(TABLE)
+    .update(values)
+    .eq('user_id', userId);
+  if (retryError) throw retryError;
+}
+
+export async function restorePookaloriesAccountSettings(): Promise<PookaloriesAccountSettings | null> {
+  const { data: authData, error: authError } = await supabase.auth.getSession();
+  if (authError) throw authError;
+  const userId = authData.session?.user?.id;
+  if (!userId) return null;
+
+  const { data: cloud, error } = await supabase
+    .from(TABLE)
+    .select('gemini_api_key,tutorial_completed')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+
+  const localKey = getAiApiKey();
+  const localOwner = readStorage(LOCAL_KEY_ACCOUNT);
+  const previousAccount = readStorage(ACTIVE_ACCOUNT);
+  const localBelongsToUser = Boolean(localKey) && (
+    localOwner === userId || (!localOwner && previousAccount === userId)
+  );
+
+  if (cloud) {
+    let effectiveKey = typeof cloud.gemini_api_key === 'string' ? cloud.gemini_api_key.trim() : '';
+    if (effectiveKey) {
+      setAiApiKey(effectiveKey);
+      writeStorage(LOCAL_KEY_ACCOUNT, userId);
+    } else if (localBelongsToUser) {
+      effectiveKey = localKey;
+      await updateOrInsert(userId, { gemini_api_key: effectiveKey });
+      writeStorage(LOCAL_KEY_ACCOUNT, userId);
+    } else {
+      setAiApiKey('');
+      writeStorage(LOCAL_KEY_ACCOUNT, '');
+    }
+
+    return {
+      userId,
+      hasGeminiKey: Boolean(effectiveKey),
+      tutorialCompleted: cloud.tutorial_completed === true,
+    };
+  }
+
+  const initialKey = localBelongsToUser ? localKey : '';
+  await updateOrInsert(userId, {
+    gemini_api_key: initialKey || null,
+    tutorial_completed: false,
+  });
+  setAiApiKey(initialKey);
+  writeStorage(LOCAL_KEY_ACCOUNT, initialKey ? userId : '');
+  return { userId, hasGeminiKey: Boolean(initialKey), tutorialCompleted: false };
+}
+
+export async function savePookaloriesGeminiKey(value: string): Promise<void> {
+  const key = value.trim();
+  setAiApiKey(key);
+  const { data: authData, error: authError } = await supabase.auth.getSession();
+  if (authError) throw authError;
+  const userId = authData.session?.user?.id;
+  if (!userId) {
+    writeStorage(LOCAL_KEY_ACCOUNT, '');
+    return;
+  }
+
+  writeStorage(LOCAL_KEY_ACCOUNT, userId);
+  await updateOrInsert(userId, { gemini_api_key: key || null });
+}
+
+export async function markPookaloriesTutorialCompleted(): Promise<void> {
+  const userId = await currentUserId();
+  await updateOrInsert(userId, { tutorial_completed: true });
+}
+
+export function clearLocalPookaloriesGeminiKey(): void {
+  setAiApiKey('');
+  writeStorage(LOCAL_KEY_ACCOUNT, '');
+}
+'''
+(root / 'src/lib/accountSettings.ts').write_text(account_settings_component)
+
+tutorial_component = r'''import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
+
+type TutorialStep = {
+  page: string;
+  target: string;
+  title: string;
+  description: string;
+};
+
+const steps: TutorialStep[] = [
+  {
+    page: 'dashboard',
+    target: '[data-pookalories-tour="header"]',
+    title: 'Willkommen bei Pookalories!',
+    description: 'Hier findest du deinen persönlichen Überblick. Von hier aus gelangst du zu deinen wichtigsten Bereichen und siehst immer, auf welchen Tag sich deine Daten beziehen.',
+  },
+  {
+    page: 'dashboard',
+    target: '[data-pookalories-tour="calories"]',
+    title: 'Dein Tagesziel auf einen Blick',
+    description: 'Der Kalorienring zeigt dir, wie viel du bereits getrackt hast und wie viel noch zu deinem Tagesziel fehlt. Deine Makros und Fortschritte findest du direkt darunter.',
+  },
+  {
+    page: 'dashboard',
+    target: '[data-pookalories-tour="week"]',
+    title: 'Deine Tracking-Woche',
+    description: 'Wechsle hier zwischen den Tagen. Markierte Tage enthalten Einträge. Du kannst auch vergangene Tage öffnen und dort nachträglich Mahlzeiten ergänzen.',
+  },
+  {
+    page: 'diary',
+    target: '[data-pookalories-tour="diary-intro"]',
+    title: 'Dein Ernährungstagebuch',
+    description: 'Im Tagebuch beschreibst du deine Mahlzeit oder nutzt Foto, Diktat und Barcode. Pookie hilft dir bei der Schätzung – bevor du etwas speicherst, kannst du die Angaben prüfen.',
+  },
+  {
+    page: 'dashboard',
+    target: 'navigation',
+    title: 'Alle Bereiche an einem Ort',
+    description: 'Über die Navigation wechselst du zwischen Tagebuch, Training, Activity, Lebensmitteln, Freunden, Rezepten und deinen Einstellungen.',
+  },
+  {
+    page: 'dashboard',
+    target: '[data-pookalories-tour="quick-add"]',
+    title: 'Der Schnellzugriff',
+    description: 'Mit dem Plus öffnest du jederzeit die Schnellaktionen: Mahlzeit tracken, Foto aufnehmen, diktieren, Barcode scannen oder Lebensmittel suchen.',
+  },
+];
+
+type Props = {
+  currentPage: string;
+  onNavigate: (page: string) => void;
+  onComplete: () => void | Promise<void>;
+};
+
+type Spotlight = { top: number; left: number; width: number; height: number };
+
+export default function AppTutorial({ currentPage, onNavigate, onComplete }: Props) {
+  const [index, setIndex] = useState(0);
+  const [spotlight, setSpotlight] = useState<Spotlight | null>(null);
+  const [placement, setPlacement] = useState<'top' | 'bottom'>('bottom');
+  const step = steps[index];
+
+  useEffect(() => {
+    if (currentPage !== step.page) {
+      setSpotlight(null);
+      onNavigate(step.page);
+      return;
+    }
+
+    let disposed = false;
+    let timer = 0;
+    let frame = 0;
+    const isMobile = window.matchMedia('(max-width: 820px)').matches;
+    const selector = step.target === 'navigation'
+      ? (isMobile ? '[data-pookalories-tour="navigation-mobile"]' : '[data-pookalories-tour="navigation-sidebar"]')
+      : step.target;
+    const element = document.querySelector<HTMLElement>(selector);
+
+    if (!element) {
+      setSpotlight(null);
+      setPlacement('bottom');
+      return;
+    }
+
+    const initial = element.getBoundingClientRect();
+    if (initial.top < 8 || initial.bottom > window.innerHeight - 110) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    }
+
+    const measure = () => {
+      if (disposed) return;
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || !rect.height) {
+        setSpotlight(null);
+        return;
+      }
+      const pad = 7;
+      const left = Math.max(8, rect.left - pad);
+      const top = Math.max(8, rect.top - pad);
+      const right = Math.min(window.innerWidth - 8, rect.right + pad);
+      const bottom = Math.min(window.innerHeight - 8, rect.bottom + pad);
+      setSpotlight({
+        left,
+        top,
+        width: Math.max(28, right - left),
+        height: Math.max(28, bottom - top),
+      });
+      setPlacement(rect.top > window.innerHeight * 0.55 ? 'top' : 'bottom');
+    };
+
+    frame = window.requestAnimationFrame(measure);
+    timer = window.setTimeout(measure, 220);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+      observer?.disconnect();
+    };
+  }, [index, currentPage, step, onNavigate]);
+
+  const finish = () => { void onComplete(); };
+  const next = () => {
+    if (index >= steps.length - 1) finish();
+    else setIndex(value => value + 1);
+  };
+
+  return <div className="app-tutorial-layer" role="dialog" aria-modal="true" aria-label="Pookalories Einführung">
+    {spotlight
+      ? <div className="app-tutorial-spotlight" style={{
+          top: spotlight.top,
+          left: spotlight.left,
+          width: spotlight.width,
+          height: spotlight.height,
+        }}/>
+      : <div className="app-tutorial-dim"/>}
+    <section className={'app-tutorial-card placement-' + placement}>
+      <div className="app-tutorial-card-top">
+        <span className="app-tutorial-brand"><i>p.</i> Pookalories entdecken</span>
+        <button type="button" className="app-tutorial-close" onClick={finish} aria-label="Tutorial überspringen"><X size={18}/></button>
+      </div>
+      <div className="app-tutorial-progress" aria-label={'Schritt ' + (index + 1) + ' von ' + steps.length}>
+        <div><i style={{ width: (((index + 1) / steps.length) * 100) + '%' }}/></div>
+        <span>{index + 1} / {steps.length}</span>
+      </div>
+      <h2>{step.title}</h2>
+      <p>{step.description}</p>
+      <div className="app-tutorial-actions">
+        <button type="button" className="app-tutorial-skip" onClick={finish}>Überspringen</button>
+        <div>
+          {index > 0 && <button type="button" className="secondary-button app-tutorial-back" onClick={() => setIndex(value => Math.max(0, value - 1))}><ArrowLeft size={15}/> Zurück</button>}
+          <button type="button" className="primary-button app-tutorial-next" onClick={next}>
+            {index === steps.length - 1 ? <><Check size={16}/> Fertig</> : <>Weiter <ArrowRight size={16}/></>}
+          </button>
+        </div>
+      </div>
+      <small>Du kannst die Einführung jederzeit überspringen.</small>
+    </section>
+  </div>;
+}
+'''
+(root / 'src/components/AppTutorial.tsx').write_text(tutorial_component)
+
+app = app_path.read_text()
+app = replace_once(
+    app,
+    "import AuthPanel from './components/AuthPanel';",
+    "import AuthPanel from './components/AuthPanel';\nimport AppTutorial from './components/AppTutorial';\nimport { clearLocalPookaloriesGeminiKey, markPookaloriesTutorialCompleted, restorePookaloriesAccountSettings, savePookaloriesGeminiKey } from './lib/accountSettings';",
+    "account tutorial and Gemini sync imports",
+)
+app = replace_once(
+    app,
+    "const [entryMode, setEntryMode] = useState<'checking' | 'welcome' | 'guest' | 'authenticated' | 'gemini-create' | 'gemini-key'>('checking');",
+    "const [entryMode, setEntryMode] = useState<'checking' | 'welcome' | 'guest' | 'authenticated' | 'gemini-create' | 'gemini-key' | 'tutorial' | 'account-setup-error'>('checking');\n  const [tutorialCompleted, setTutorialCompleted] = useState(false);\n  const [accountSetupError, setAccountSetupError] = useState('');\n  const accountGateRequest = useRef(0);",
+    "account onboarding state",
+)
+app = replace_once(
+    app,
+    "  const mealAnalysisRequest = useRef(0);\n\n  const totals",
+    """  const mealAnalysisRequest = useRef(0);
+
+  async function prepareAccountEntry() {
+    const requestId = ++accountGateRequest.current;
+    setEntryMode('checking');
+    setAccountSetupError('');
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getSession();
+      if (authError) throw authError;
+      const userId = authData.session?.user?.id;
+      if (!userId) {
+        if (requestId === accountGateRequest.current) {
+          setTutorialCompleted(false);
+          setEntryMode('welcome');
+        }
+        return;
+      }
+
+      // Restore account settings before local diary data is switched. This
+      // safely migrates a legacy device key only when it belongs to this user.
+      await restorePookaloriesAccountSettings();
+      if (requestId !== accountGateRequest.current) return;
+      await restorePookaloriesAccount();
+      if (requestId !== accountGateRequest.current) return;
+      const settings = await restorePookaloriesAccountSettings();
+      if (!settings || settings.userId !== userId || requestId !== accountGateRequest.current) return;
+
+      const { data: currentSession, error: currentSessionError } = await supabase.auth.getSession();
+      if (currentSessionError) throw currentSessionError;
+      if (currentSession.session?.user?.id !== userId) return;
+
+      setTutorialCompleted(settings.tutorialCompleted);
+      setEntryMode(
+        !settings.hasGeminiKey
+          ? 'gemini-create'
+          : settings.tutorialCompleted
+            ? 'authenticated'
+            : 'tutorial',
+      );
+    } catch (error) {
+      if (requestId === accountGateRequest.current) {
+        setAccountSetupError(error instanceof Error ? error.message : 'Deine Kontoeinstellungen konnten nicht geladen werden.');
+        setEntryMode('account-setup-error');
+      }
+    }
+  }
+
+  const totals""",
+    "account session onboarding gate",
+)
+app = replace_once(
+    app,
+    """      try {
+        await restorePookaloriesAccount();
+      } catch (error) {
+        console.error('Pookalories-Cloud-Sync:', error);
+        showToast('Cloud-Daten konnten nicht geladen werden. Die lokalen Daten bleiben verfügbar.');
+      }""",
+    """      await prepareAccountEntry();""",
+    "startup account settings restore",
+)
+app = replace_once(
+    app,
+    """      const { data: authData, error: authError } = await supabase.auth.getSession();
+      if (authError) throw authError;
+      setEntryMode(authData.session?.user ? (getAiApiKey() ? 'authenticated' : 'gemini-create') : 'welcome');
+      setReady(true);""",
+    """      setReady(true);""",
+    "startup route by account settings",
+)
+app = replace_once(
+    app,
+    """      if (event === 'SIGNED_IN' && session?.user) {
+        try { localStorage.removeItem('pookalories.entry-choice.v1'); } catch { /* restricted storage */ }
+        setEntryMode(getAiApiKey() ? 'authenticated' : 'gemini-create');
+        window.setTimeout(() => { void restorePookaloriesAccount().catch(reportCloudError); }, 0);
+      }
+      if (event === 'SIGNED_OUT') {
+        try { localStorage.removeItem('pookalories.entry-choice.v1'); } catch { /* restricted storage */ }
+        setEntryMode('welcome');
+        window.setTimeout(() => { void clearLocalPookaloriesAccount().catch(reportCloudError); }, 0);
+      }""",
+    """      if (event === 'SIGNED_IN' && session?.user) {
+        try { localStorage.removeItem('pookalories.entry-choice.v1'); } catch { /* restricted storage */ }
+        setEntryMode('checking');
+        window.setTimeout(() => { void prepareAccountEntry(); }, 0);
+      }
+      if (event === 'SIGNED_OUT') {
+        accountGateRequest.current += 1;
+        try { localStorage.removeItem('pookalories.entry-choice.v1'); } catch { /* restricted storage */ }
+        clearLocalPookaloriesGeminiKey();
+        setTutorialCompleted(false);
+        setEntryMode('welcome');
+        window.setTimeout(() => { void clearLocalPookaloriesAccount().catch(reportCloudError); }, 0);
+      }""",
+    "auth listener account gate",
+)
+app = replace_once(
+    app,
+    "  async function loadRecipeIdeas(force = false) {",
+    """  async function saveGeminiKeyForAccount(key: string) {
+    await savePookaloriesGeminiKey(key);
+    setRecipeIdeas([]);
+    setRecipeError('');
+    if (key.trim()) void loadRecipeIdeas(true);
+  }
+
+  async function finishAppTutorial() {
+    try {
+      await markPookaloriesTutorialCompleted();
+      setTutorialCompleted(true);
+    } catch (error) {
+      setToast('Die Einführung konnte nicht mit deinem Konto synchronisiert werden. ' + (error instanceof Error ? error.message : 'Bitte prüfe deine Verbindung.'));
+    }
+    setPage('dashboard');
+    setEntryMode('authenticated');
+  }
+
+  async function loadRecipeIdeas(force = false) {""",
+    "account key and tutorial handlers",
+)
+app = replace_once(
+    app,
+    """            setAiApiKey(geminiKeyDraft);
+            setGeminiKeyDraft('');
+            setGeminiKeyError('');
+            setEntryMode('authenticated');""",
+    """            await saveGeminiKeyForAccount(geminiKeyDraft);
+            setGeminiKeyDraft('');
+            setGeminiKeyError('');
+            setEntryMode(tutorialCompleted ? 'authenticated' : 'tutorial');""",
+    "sync key before tutorial",
+)
+app = replace_once(
+    app,
+    "  if (entryMode === 'gemini-create') return <div className=\"entry-screen gemini-onboarding-screen\">",
+    """  if (entryMode === 'account-setup-error') return <div className="entry-screen gemini-onboarding-screen">
+    <div className="entry-brand"><div className="brand-mark">p.</div><div><b>Pooka<span>lories</span></b><small>YOUR HEALTH COMPANION</small></div></div>
+    <section className="card account-setup-error-card">
+      <span className="gemini-step-label">KONTO-EINRICHTUNG</span>
+      <h1>Ein letzter Datenbank-Schritt fehlt.</h1>
+      <p>Damit dein Gemini-Key und der Tutorial-Fortschritt mit deinem Pookalories-Konto synchronisiert werden können, muss einmalig die neue Supabase-Migration ausgeführt werden.</p>
+      <p className="account-setup-error-message">{accountSetupError}</p>
+      <a className="primary-button" href="https://github.com/pookalories/Pookalories/blob/main/supabase/migrations/20261211_account_settings.sql" target="_blank" rel="noopener noreferrer">SQL-Migration öffnen <span aria-hidden="true">↗</span></a>
+      <button type="button" className="secondary-button" onClick={() => void prepareAccountEntry()}>Erneut versuchen</button>
+    </section>
+  </div>;
+
+  if (entryMode === 'gemini-create') return <div className="entry-screen gemini-onboarding-screen">""",
+    "account settings migration recovery screen",
+)
+app = replace_once(app, '<aside className={', '<aside data-pookalories-tour="navigation-sidebar" className={', "tour desktop nav marker")
+app = replace_once(app, '<header className="topbar">', '<header className="topbar" data-pookalories-tour="header">', "tour header marker")
+app = replace_once(app, '<nav className="mobile-nav">', '<nav className="mobile-nav" data-pookalories-tour="navigation-mobile">', "tour mobile nav marker")
+app = replace_once(app, 'className="quick-launcher-toggle" aria-label={quickActionsOpen', 'className="quick-launcher-toggle" data-pookalories-tour="quick-add" aria-label={quickActionsOpen', "tour quick action marker")
+app = replace_once(app, '<section className="week-calendar card" aria-label="Wochenkalender">', '<section className="week-calendar card" aria-label="Wochenkalender" data-pookalories-tour="week">', "tour calendar marker")
+app = replace_once(app, '<section className="card calorie-card">', '<section className="card calorie-card" data-pookalories-tour="calories">', "tour calorie marker")
+app = replace_once(app, '<p className="page-intro">Dein Tagesrückblick für {dayLabel(selectedDate)}. Du kannst Mahlzeiten auch nachträglich ergänzen.</p>', '<p className="page-intro" data-pookalories-tour="diary-intro">Dein Tagesrückblick für {dayLabel(selectedDate)}. Du kannst Mahlzeiten auch nachträglich ergänzen.</p>', "tour diary marker")
+app = replace_once(
+    app,
+    "aiApiKey={getAiApiKey()} onSaveAiApiKey={(key) => { setAiApiKey(key); setRecipeIdeas([]); setRecipeError(''); void loadRecipeIdeas(true); }}",
+    "aiApiKey={getAiApiKey()} onSaveAiApiKey={saveGeminiKeyForAccount}",
+    "settings account key sync callback",
+)
+app = replace_once(
+    app,
+    "getAiApiKey, setAiApiKey, aiRequestHeaders",
+    "getAiApiKey, aiRequestHeaders",
+    "remove local-only API setter from App",
+)
+app = replace_once(
+    app,
+    """    {toast && <div className="toast" role="status">{toast}</div>}
+  </div>;""",
+    """    {entryMode === 'tutorial' && <AppTutorial currentPage={page} onNavigate={nextPage => setPage(nextPage as Page)} onComplete={finishAppTutorial}/>}
+    {toast && <div className="toast" role="status">{toast}</div>}
+  </div>;""",
+    "render first login tutorial",
+)
+app_path.write_text(app)
+
+# The Settings screen now awaits the cloud save and explains cross-device synchronization.
+settings_old = """aiApiKey: string; onSaveAiApiKey: (key:string)=>void }) {
+  const [draft, setDraft] = useState(profile);
+  const [apiDraft, setApiDraft] = useState(apiBaseUrl);
+  const [aiKeyDraft, setAiKeyDraft] = useState(aiApiKey);"""
+settings_new = """aiApiKey: string; onSaveAiApiKey: (key:string)=>Promise<void> }) {
+  const [draft, setDraft] = useState(profile);
+  const [apiDraft, setApiDraft] = useState(apiBaseUrl);
+  const [aiKeyDraft, setAiKeyDraft] = useState(aiApiKey);
+  const [aiKeySaving, setAiKeySaving] = useState(false);"""
+app = app_path.read_text()
+app = replace_once(app, settings_old, settings_new, "settings async Gemini save state")
+app = replace_once(
+    app,
+    "Der Key bleibt lokal auf diesem Gerät gespeichert und wird nur für KI-Anfragen an deinen Server übertragen.",
+    "Dein Key wird mit deinem Pookalories-Konto synchronisiert und auf weiteren angemeldeten Geräten wiederhergestellt. Auf diesem Gerät bleibt zusätzlich eine lokale Kopie für schnelle KI-Anfragen.",
+    "settings Gemini sync explanation",
+)
+app = replace_once(
+    app,
+    """<button className="secondary-button" onClick={() => {
+    try { onSaveAiApiKey(aiKeyDraft); setAiKeyMessage('Google-Gemini-Key wurde auf diesem Gerät gespeichert.'); }
+    catch (error) { setAiKeyMessage(error instanceof Error ? error.message : 'Der Google-Gemini-Key konnte nicht gespeichert werden.'); }
+  }}>Gemini-Key speichern</button>""",
+    """<button className="secondary-button" disabled={aiKeySaving} onClick={async () => {
+    setAiKeySaving(true);
+    try {
+      await onSaveAiApiKey(aiKeyDraft);
+      setAiKeyMessage('Google-Gemini-Key wurde mit deinem Pookalories-Konto synchronisiert.');
+    } catch (error) {
+      setAiKeyMessage(error instanceof Error ? error.message : 'Der Google-Gemini-Key konnte nicht synchronisiert werden.');
+    } finally {
+      setAiKeySaving(false);
+    }
+  }}>{aiKeySaving ? 'Wird synchronisiert …' : 'Gemini-Key speichern'}</button>""",
+    "settings Gemini sync save button",
+)
+app_path.write_text(app)
+
+styles_path.write_text(styles_path.read_text() + r'''
+/* 0.10.2: guided first-run tutorial with responsive spotlight highlighting. */
+.app-tutorial-layer{position:fixed;inset:0;z-index:10020;pointer-events:auto}
+.app-tutorial-spotlight{position:fixed;z-index:1;border:2px solid var(--purple);border-radius:15px;box-shadow:0 0 0 9999px rgba(13,10,20,.64);pointer-events:none;transition:top .22s ease,left .22s ease,width .22s ease,height .22s ease}
+.app-tutorial-dim{position:absolute;inset:0;background:rgba(13,10,20,.64)}
+.app-tutorial-card{position:fixed;z-index:2;left:50%;bottom:20px;transform:translateX(-50%);width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 34px);overflow-y:auto;padding:17px 18px 14px;border:1px solid var(--line);border-radius:19px;background:var(--surface);color:var(--text);box-shadow:0 20px 70px rgba(0,0,0,.28);display:grid;gap:11px;animation:tutorial-card-in .2s ease-out}
+.app-tutorial-card.placement-top{top:max(12px,env(safe-area-inset-top));bottom:auto}
+.app-tutorial-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.app-tutorial-brand{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:850;letter-spacing:.25px;color:var(--muted)}
+.app-tutorial-brand i{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:var(--purple-soft);color:var(--purple);font-size:13px;font-style:normal;font-weight:950}
+.app-tutorial-close{width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--muted);cursor:pointer}
+.app-tutorial-progress{display:flex;align-items:center;gap:10px}
+.app-tutorial-progress>div{height:5px;flex:1;overflow:hidden;border-radius:20px;background:var(--line)}
+.app-tutorial-progress>div>i{display:block;height:100%;border-radius:20px;background:var(--purple);transition:width .2s ease}
+.app-tutorial-progress>span{font-size:9px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums}
+.app-tutorial-card h2{margin:0;font-size:19px;line-height:1.2;letter-spacing:-.25px}
+.app-tutorial-card p{margin:0;color:var(--muted);font-size:11px;line-height:1.65}
+.app-tutorial-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:3px}
+.app-tutorial-actions>div{display:flex;align-items:center;gap:7px}
+.app-tutorial-actions button{min-height:39px}
+.app-tutorial-skip{border:0;background:transparent;color:var(--muted);font-size:10px;font-weight:750;padding:8px 4px;cursor:pointer}
+.app-tutorial-back,.app-tutorial-next{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding-left:13px;padding-right:13px}
+.app-tutorial-card>small{font-size:9px;color:var(--muted);text-align:center}
+.account-setup-error-card{width:min(500px,calc(100% - 24px));margin:clamp(35px,10vh,90px) auto;display:grid;gap:13px;padding:clamp(18px,4vw,27px)}
+.account-setup-error-card h1{margin:0;font-size:clamp(24px,5vw,32px);line-height:1.15}
+.account-setup-error-card p{margin:0;font-size:12px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}
+.account-setup-error-message{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:10px!important}
+.account-setup-error-card a,.account-setup-error-card button{width:100%;justify-content:center;text-decoration:none;min-height:44px}
+@keyframes tutorial-card-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(max-width:820px){
+ .app-tutorial-card{bottom:calc(80px + env(safe-area-inset-bottom));width:min(440px,calc(100vw - 20px));padding:14px;border-radius:16px;gap:9px}
+ .app-tutorial-card.placement-top{top:max(9px,env(safe-area-inset-top))}
+ .app-tutorial-card h2{font-size:17px}
+ .app-tutorial-card p{font-size:10px;line-height:1.55}
+ .app-tutorial-actions button{min-height:37px;font-size:10px}
+ .account-setup-error-card{margin:25px auto}
+}
+@media(max-width:370px){
+ .app-tutorial-card{width:calc(100vw - 16px);padding:12px}
+ .app-tutorial-card h2{font-size:16px}
+ .app-tutorial-actions>div{gap:5px}
+ .app-tutorial-back,.app-tutorial-next{padding-left:9px;padding-right:9px}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-tutorial-card,.app-tutorial-spotlight{animation:none;transition:none}
+ .app-tutorial-progress>div>i{transition:none}
+}
+''')
+
+print('Applied Pookalories 0.10.2: guided app tutorial and RLS-backed per-account Gemini key sync.')
