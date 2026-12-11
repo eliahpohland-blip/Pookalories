@@ -3680,7 +3680,7 @@ export default function LiveUpdateManager() {
 
   const webRelease = manifest?.web;
   const nativeRelease = manifest?.android;
-  const isMandatory = state === 'native' && Boolean(nativeRelease?.mandatory || (nativeRelease?.minVersion && compareVersions(appVersion, nativeRelease.minVersion) < 0));
+  const isMandatory = (state === 'native' && Boolean(nativeRelease?.mandatory || (nativeRelease?.minVersion && compareVersions(appVersion, nativeRelease.minVersion) < 0))) || (state === 'available' && Boolean(webRelease?.mandatory));
 
   async function installWebUpdate() {
     if (!webRelease?.url || !webRelease.version || state === 'downloading') return;
