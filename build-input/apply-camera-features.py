@@ -646,6 +646,28 @@ app = replace_once(app, """  if (!ready || !profile) return <div className="load
 
   return <div className="app-shell">""", "entry screen render")
 
+
+# Add welcome-screen support to the existing Supabase authentication panel.
+auth_path = root / "src/components/AuthPanel.tsx"
+auth = auth_path.read_text()
+auth = replace_once(auth, "export default function AuthPanel() {", """type AuthPanelProps = {
+  variant?: 'settings' | 'welcome';
+  onAuthSuccess?: () => void;
+  onGuestContinue?: () => void;
+};
+
+export default function AuthPanel({ variant = 'settings', onAuthSuccess, onGuestContinue }: AuthPanelProps) {""", "AuthPanel props")
+auth = replace_once(auth, "setUser(session?.user ?? null);\n      if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {", "setUser(session?.user ?? null);\n      if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {\n        onAuthSuccess?.();", "AuthPanel state listener")
+auth = replace_once(auth, "setUser(data.session?.user ?? null);\n          setMessage('Google-Anmeldung erfolgreich.');", "setUser(data.session?.user ?? null);\n          onAuthSuccess?.();\n          setMessage('Google-Anmeldung erfolgreich.');", "AuthPanel OAuth callback")
+auth = replace_once(auth, "if (active) setUser(data.session?.user ?? null);", "if (active) {\n          setUser(data.session?.user ?? null);\n          if (data.session?.user) onAuthSuccess?.();\n        }", "AuthPanel restored session")
+auth = replace_once(auth, "setUser(data.session ? data.user : null);\n        setMessage(data.session", "setUser(data.session ? data.user : null);\n        if (data.session?.user) onAuthSuccess?.();\n        setMessage(data.session", "AuthPanel signup")
+auth = replace_once(auth, "setUser(data.user);\n        setMessage('Anmeldung erfolgreich.", "setUser(data.user);\n        onAuthSuccess?.();\n        setMessage('Anmeldung erfolgreich.", "AuthPanel login")
+auth = replace_once(auth, '<section className="card auth-card">', '<section className={"card auth-card" + (variant === \\'welcome\\' ? \\' auth-card-welcome\\' : \\'\\')}>', "AuthPanel class")
+auth = replace_once(auth, "<h2>Dein Pookalories-Konto</h2>\n      <span>{user ? 'CLOUD AKTIV' : 'CLOUD-KONTO'}</span>", "<h2>{variant === 'welcome' ? 'Melde dich an' : 'Dein Pookalories-Konto'}</h2>\n      <span>{user ? 'CLOUD AKTIV' : variant === 'welcome' ? 'KONTO & CLOUD' : 'CLOUD-KONTO'}</span>", "AuthPanel heading")
+auth = replace_once(auth, '<p className="settings-copy">Melde dich mit deiner E-Mail-Adresse an. Die gespeicherten Werte dieses Kontos ersetzen die lokalen Standardwerte. Änderungen werden anschließend automatisch mit diesem Konto synchronisiert.</p>', '<p className="settings-copy">{variant === \\'welcome\\' ? \\'Melde dich an oder erstelle ein kostenloses Konto, um deine Einträge sicher zu synchronisieren. Du kannst Pookalories auch ohne Konto ausprobieren.\\' : \\'Melde dich mit deiner E-Mail-Adresse an. Die gespeicherten Werte dieses Kontos ersetzen die lokalen Standardwerte. Änderungen werden anschließend automatisch mit diesem Konto synchronisiert.\\'}</p>', "AuthPanel intro")
+auth = replace_once(auth, '<button className="secondary-button google-auth" disabled={busy} onClick={() => void google()}><b>G</b> Mit Google fortfahren</button>', '<button className="secondary-button google-auth" disabled={busy} onClick={() => void google()}><b>G</b> Mit Google fortfahren</button>\n      {variant === \\'welcome\\' && <button type="button" className="guest-continue-button" onClick={onGuestContinue}>Ohne Login fortfahren</button>}', "AuthPanel guest button")
+auth_path.write_text(auth)
+
 app_path.write_text(app)
 
 # Extend the JSON body limit and add Gemini's multimodal photo endpoint.
