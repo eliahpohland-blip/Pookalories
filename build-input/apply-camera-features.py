@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.8"
+package["version"] = "0.9.9"
 deps = package.setdefault("dependencies", {})
 deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
@@ -2388,4 +2388,177 @@ hardening_target = root / "supabase/migrations/20261211_community_social_hardeni
 hardening_target.parent.mkdir(parents=True, exist_ok=True)
 hardening_target.write_text(hardening_source.read_text())
 
-print('Applied Pookalories 0.9.8 with interactive 3D wardrobe, layered cosmetics, level rewards, friend-request hardening and existing tracking features.')
+
+# Pookalories 0.9.9: dashboard meal drill-down, global quick launcher and input guidance.
+app = app_path.read_text()
+app = replace_once(app, "Activity, Apple, ArrowDownToLine, BookOpen, Bot, ChefHat,", "Activity, Apple, ArrowDownToLine, BookOpen, Bot, Camera, ChefHat,", "quick launcher camera icon import")
+app = replace_once(app, "Menu, Moon, Plus, RefreshCw, ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2,", "Menu, Mic, Moon, Plus, RefreshCw, ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2,", "quick launcher microphone icon import")
+app = replace_once(app, "type Page = 'dashboard' | 'diary' | 'recipes' | 'foods' | 'progress' | 'training' | 'ai' | 'settings' | 'calculator' | 'mascot' | 'friends';", "type Page = 'dashboard' | 'diary' | 'recipes' | 'foods' | 'progress' | 'training' | 'ai' | 'settings' | 'calculator' | 'mascot' | 'friends' | 'meal-detail';", "meal detail page type")
+app = replace_once(app, "const pageTitles: Record<Page, string> = { dashboard: 'Dashboard', diary: 'Tagebuch', recipes: 'Rezeptideen', foods: 'Lebensmittel', progress: 'Activity', training: 'Trainingsplan', ai: 'Pookie AI', settings: 'Einstellungen', calculator: 'Kalorienbedarf', mascot: 'Pookie & Aufgaben', friends: 'Freunde' };", "const pageTitles: Record<Page, string> = { dashboard: 'Dashboard', diary: 'Tagebuch', recipes: 'Rezeptideen', foods: 'Lebensmittel', progress: 'Activity', training: 'Trainingsplan', ai: 'Pookie AI', settings: 'Einstellungen', calculator: 'Kalorienbedarf', mascot: 'Pookie & Aufgaben', friends: 'Freunde', 'meal-detail': 'Mahlzeit im Überblick' };", "meal detail page title")
+app = replace_once(app, "  const [meal, setMeal] = useState<MealType>('Frühstück');\n", "  const [meal, setMeal] = useState<MealType>('Frühstück');\n  const [selectedMeal, setSelectedMeal] = useState<MealType>('Frühstück');\n", "selected meal state")
+app = replace_once(app, "  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);\n", "  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);\n  const [quickActionsOpen, setQuickActionsOpen] = useState(false);\n  const [pendingCaptureAction, setPendingCaptureAction] = useState<'photo' | 'voice' | 'barcode' | null>(null);\n", "global quick launcher state")
+launcher_logic = """  function launchQuickAction(action: 'meal' | 'photo' | 'voice' | 'barcode' | 'food') {
+    setQuickActionsOpen(false);
+    setMeal(selectedMeal);
+    if (action === 'meal') {
+      setMealDescription('');
+      setPage('diary');
+      return;
+    }
+    if (action === 'food') {
+      setSearchText('');
+      setPage('foods');
+      return;
+    }
+    setPendingCaptureAction(action);
+    setPage(action === 'barcode' ? 'foods' : 'diary');
+  }
+
+  useEffect(() => {
+    if (!pendingCaptureAction) return;
+    const targetPage = pendingCaptureAction === 'barcode' ? 'foods' : 'diary';
+    if (page !== targetPage) return;
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        window.dispatchEvent(new CustomEvent('pookalories:quick-action', { detail: pendingCaptureAction }));
+        setPendingCaptureAction(null);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [page, pendingCaptureAction]);
+
+"""
+app = replace_once(app, "  const navItems: { id: Page; label: string; icon: typeof House }[] = [\n", launcher_logic + "  const navItems: { id: Page; label: string; icon: typeof House }[] = [\n", "quick launcher actions")
+dashboard_line = next((line for line in app.splitlines() if "{page === 'dashboard' && <Dashboard" in line), None)
+if not dashboard_line: raise SystemExit("Dashboard render line not found")
+new_dashboard_line = dashboard_line.replace(" onQuickAdd={() => setPage('diary')}", " onQuickAdd={() => setPage('diary')} onOpenMeal={(mealType) => { setSelectedMeal(mealType); setPage('meal-detail'); }}", 1)
+if new_dashboard_line == dashboard_line: raise SystemExit("Dashboard callback anchor not found")
+detail_render = """      {page === 'meal-detail' && <MealDetailPage meal={selectedMeal} selectedDate={selectedDate} entries={entries.filter(entry => entry.meal === selectedMeal)} onBack={() => setPage('dashboard')} onAddDescribed={() => { setMeal(selectedMeal); setMealDescription(''); setPage('diary'); }} onAddFood={() => { setMeal(selectedMeal); setSearchText(''); setPage('foods'); }} onDelete={deleteEntry}/>}"""
+app = replace_once(app, dashboard_line, new_dashboard_line + "\n" + detail_render, "dashboard and meal detail render")
+meal_detail_component = """function MealDetailPage({ meal, selectedDate, entries, onBack, onAddDescribed, onAddFood, onDelete }: {
+  meal: MealType; selectedDate: string; entries: DiaryEntry[];
+  onBack: () => void; onAddDescribed: () => void; onAddFood: () => void; onDelete: (id: string) => void;
+}) {
+  const totals = entries.reduce((sum, entry) => ({
+    kcal: sum.kcal + entry.kcal, proteinG: sum.proteinG + entry.proteinG,
+    carbsG: sum.carbsG + entry.carbsG, fatG: sum.fatG + entry.fatG,
+  }), initialTotals);
+  return <div className="page-content meal-detail-page">
+    <button className="secondary-button meal-detail-back" onClick={onBack}><ChevronLeft size={16}/> Zurück zum Dashboard</button>
+    <section className="card">
+      <div className="meal-detail-heading"><div><span className="eyebrow">{dayLabel(selectedDate).toUpperCase()}</span><h2>{meal}</h2><p>{entries.length ? entries.length + (entries.length === 1 ? ' Eintrag' : ' Einträge') + ' in dieser Mahlzeit' : 'Hier kannst du alle Lebensmittel dieser Mahlzeit sammeln.'}</p></div><div className="meal-detail-icon"><Utensils size={22}/></div></div>
+      <div className="meal-detail-stats"><div><span>Kalorien</span><b>{fmt(totals.kcal)} kcal</b></div><div><span>Protein</span><b>{fmt(totals.proteinG)} g</b></div><div><span>Kohlenhydrate</span><b>{fmt(totals.carbsG)} g</b></div><div><span>Fett</span><b>{fmt(totals.fatG)} g</b></div></div>
+    </section>
+    <section className="card"><CardHeader title="Einträge dieser Mahlzeit" eyebrow={entries.length + ' EINTRÄGE'}/>
+      {entries.length ? <div className="meal-detail-list">{entries.map(entry => <div className="meal-detail-entry" key={entry.id}><div className="meal-detail-entry-copy"><b>{entry.foodName}</b><span>{fmt(entry.grams)} g · {fmt(entry.kcal)} kcal</span>{entry.components?.length ? <small>{entry.components.map(component => component.foodName + ' ' + fmt(component.grams) + ' g').join(' · ')}</small> : null}</div><button className="icon-quiet" onClick={() => onDelete(entry.id)} aria-label={entry.foodName + ' aus der Mahlzeit entfernen'} title="Eintrag entfernen"><Trash2 size={16}/></button></div>)}</div> : <EmptyState title="Noch nichts eingetragen" text="Füge hier ein Essen hinzu. Du kannst es beschreiben, fotografieren, diktieren oder ein Lebensmittel suchen."/>}
+      <div className="meal-detail-actions"><button className="primary-button" onClick={onAddDescribed}><Plus size={16}/> Essen hinzufügen</button><button className="secondary-button" onClick={onAddFood}><Search size={16}/> Lebensmittel suchen</button></div>
+    </section>
+  </div>;
+}
+
+"""
+app = replace_once(app, "function Stat({ value, label }", meal_detail_component + "function Stat({ value, label }", "meal detail component")
+app = replace_once(app, "function Dashboard({ profile, totals, entries, water, waterBottles, onNavigate, onAddWater, onQuickAdd, recipes, recipesLoading, recipesError, onRecipes, onUseRecipe }: {", "function Dashboard({ profile, totals, entries, water, waterBottles, onNavigate, onAddWater, onQuickAdd, onOpenMeal, recipes, recipesLoading, recipesError, onRecipes, onUseRecipe }: {", "dashboard callback props signature")
+app = replace_once(app, "onQuickAdd: () => void; recipes: RecipeIdea[];", "onQuickAdd: () => void; onOpenMeal: (meal: MealType) => void; recipes: RecipeIdea[];", "dashboard callback props type")
+old_row = 'return <div className="meal-row" key={meal}><div className="meal-icon">{mealIcons[i]}</div><div className="meal-info"><b>{meal}</b><span>{items.length ? items.map(e => e.foodName).join(\\', \\') : \\'Noch nichts eingetragen\\'}</span></div><b className="meal-calories">{items.length ? ' + chr(96) + '{fmt(kcal)} kcal' + chr(96) + " : '–'}</b></div>;"
+new_row = 'return <button type="button" className="meal-row meal-row-button" key={meal} onClick={() => onOpenMeal(meal)} aria-label={meal + \\' öffnen\\'}><div className="meal-icon">{mealIcons[i]}</div><div className="meal-info"><b>{meal}</b><span>{items.length ? items.map(e => e.foodName).join(\\', \\') : \\'Noch nichts eingetragen · Antippen zum Hinzufügen\\'}</span></div><b className="meal-calories">{items.length ? fmt(kcal) + \\' kcal\\' : \\'–\\'}</b><ChevronRight size={16} className="meal-row-chevron"/></button>;"
+app = replace_once(app, old_row, new_row, "clickable dashboard meal rows")
+app = replace_once(app, "<textarea className=\"meal-description-input\" rows={3} value={mealDescription} onChange={e => setMealDescription(e.target.value)} placeholder=\"z. B. Skyr mit Banane und dazu 2x Babybell\" aria-label=\"Mahlzeit beschreiben\"/>", "<textarea className=\"meal-description-input\" rows={3} value={mealDescription} onChange={e => setMealDescription(e.target.value)} placeholder=\"Beschreibe dein Essen, z. B. Skyr mit Banane und 2 Babybel …\" aria-label=\"Mahlzeit beschreiben\"/>{!mealDescription.trim() && !photoPreview && <small className=\"input-guidance\">Bitte gib eine Essensbeschreibung in das Textfeld ein – oder nutze Foto bzw. Diktat.</small>}", "meal description empty input hint")
+app = replace_once(app, "<div className=\"search-line\"><div className=\"input-with-icon\"><Search size={17}/><input value={searchText} onChange={e => setSearchText(e.target.value)} onKeyDown={e => e.key === 'Enter' && onSearch()} placeholder=\"z. B. Skyr, Banane, Haferflocken\"/></div><button className=\"primary-button\" onClick={onSearch} disabled={searching}>{searching ? 'Suche …' : 'Suchen'}</button></div>", "<div className=\"search-line\"><div className=\"input-with-icon\"><Search size={17}/><input value={searchText} onChange={e => setSearchText(e.target.value)} onKeyDown={e => e.key === 'Enter' && onSearch()} placeholder=\"z. B. Skyr, Banane, Haferflocken\" aria-label=\"Lebensmittel suchen\"/></div><button className=\"primary-button\" onClick={onSearch} disabled={searching}>{searching ? 'Suche …' : 'Suchen'}</button></div>{!searchText.trim() && <small className=\"input-guidance\">Bitte gib einen Lebensmittel- oder Produktnamen in das Textfeld ein.</small>}", "food search empty hint")
+app = replace_once(app, "<div className=\"barcode-line\"><div className=\"input-with-icon\"><ScanBarcode size={17}/><input value={barcode} onChange={e => setBarcode(e.target.value)} onKeyDown={e => e.key === 'Enter' && onBarcode()} inputMode=\"numeric\" placeholder=\"Barcode / EAN eingeben\"/></div><button className=\"secondary-button\" onClick={onBarcode} disabled={searching}>Barcode suchen</button><BarcodeScannerButton onDetected={onScanBarcode} label=\"Kamera scannen\" className=\"secondary-button\"/></div>", "<div className=\"barcode-line\"><div className=\"input-with-icon\"><ScanBarcode size={17}/><input value={barcode} onChange={e => setBarcode(e.target.value)} onKeyDown={e => e.key === 'Enter' && onBarcode()} inputMode=\"numeric\" placeholder=\"Barcode / EAN eingeben\" aria-label=\"Barcode eingeben\"/></div><button className=\"secondary-button\" onClick={onBarcode} disabled={searching}>Barcode suchen</button><BarcodeScannerButton onDetected={onScanBarcode} label=\"Kamera scannen\" className=\"secondary-button\"/></div>{!barcode.trim() && <small className=\"input-guidance\">Bitte gib eine EAN in das Barcode-Textfeld ein oder scanne sie mit der Kamera.</small>}", "barcode empty hint")
+app = replace_once(app, "<div className=\"weight-input-line\"><div className=\"input-with-icon\"><Weight size={17}/><input value={weightInput} onChange={e => setWeightInput(e.target.value)} type=\"text\" inputMode=\"decimal\" placeholder=\"z. B. 75,5\"/></div><span>kg</span><button className=\"primary-button\" onClick={onAddWeight}>Speichern</button></div>", "<div className=\"weight-input-line\"><div className=\"input-with-icon\"><Weight size={17}/><input value={weightInput} onChange={e => setWeightInput(e.target.value)} type=\"text\" inputMode=\"decimal\" placeholder=\"Gewicht in kg, z. B. 75,5\" aria-label=\"Körpergewicht in Kilogramm\"/></div><span>kg</span><button className=\"primary-button\" onClick={onAddWeight}>Speichern</button></div>{!weightInput.trim() && <small className=\"input-guidance\">Bitte trage dein Gewicht in das Textfeld ein, bevor du speicherst.</small>}", "weight empty input hint")
+app = replace_once(app, "<input value={fitnessSearch} onChange={event => setFitnessSearch(event.target.value)} placeholder=\"z. B. Kniebeuge, Bankdrücken, Plank …\" aria-label=\"Übung in der globalen Datenbank suchen\"/>", "<input value={fitnessSearch} onChange={event => setFitnessSearch(event.target.value)} placeholder=\"Übungsnamen eingeben, z. B. Kniebeuge …\" aria-label=\"Übung in der globalen Datenbank suchen\"/>", "fitness search placeholder")
+app = replace_once(app, "<button type=\"submit\" className=\"primary-button\" disabled={fitnessSearching || fitnessSearch.trim().length < 2}><Search size={15}/>{fitnessSearching ? 'Suche …' : 'Übungen suchen'}</button>", "<button type=\"submit\" className=\"primary-button\" disabled={fitnessSearching || fitnessSearch.trim().length < 2}><Search size={15}/>{fitnessSearching ? 'Suche …' : 'Übungen suchen'}</button>{fitnessSearch.trim().length < 2 && <small className=\"input-guidance\">Bitte gib mindestens zwei Zeichen in das Übungs-Textfeld ein.</small>}", "fitness search empty input hint")
+app = replace_once(app, "<input value={input} onChange={e => setInput(e.target.value)} placeholder=\"Schreib Pookie eine Nachricht …\"/><button className=\"primary-button\" disabled={!input.trim() || busy}><Sparkles size={16}/> Senden</button>", "<input value={input} onChange={e => setInput(e.target.value)} placeholder=\"Gib deine Frage an Pookie ein …\" aria-label=\"Nachricht an Pookie\"/><button className=\"primary-button\" disabled={!input.trim() || busy}><Sparkles size={16}/> Senden</button>{!input.trim() && <small className=\"input-guidance\">Bitte gib zuerst eine Nachricht in das Textfeld ein.</small>}", "Pookie AI input hint")
+
+fab_markup = """    {quickActionsOpen && <button className="quick-launcher-scrim" aria-label="Schnellmenü schließen" onClick={() => setQuickActionsOpen(false)}/>}
+    <div className={'quick-launcher ' + (quickActionsOpen ? 'is-open' : '')}>
+      {quickActionsOpen && <div className="quick-launcher-menu" role="menu" aria-label="Schnellaktionen">
+        <button type="button" role="menuitem" onClick={() => launchQuickAction('meal')}><Utensils size={17}/><span><b>Mahlzeit tracken</b><small>Beschreibung und Nährwerte</small></span></button>
+        <button type="button" role="menuitem" onClick={() => launchQuickAction('photo')}><Camera size={17}/><span><b>Foto aufnehmen</b><small>Essen fotografieren</small></span></button>
+        <button type="button" role="menuitem" onClick={() => launchQuickAction('voice')}><Mic size={17}/><span><b>Diktieren</b><small>Mahlzeit ins Mikrofon sprechen</small></span></button>
+        <button type="button" role="menuitem" onClick={() => launchQuickAction('barcode')}><ScanBarcode size={17}/><span><b>Barcode scannen</b><small>Produkt direkt erkennen</small></span></button>
+        <button type="button" role="menuitem" onClick={() => launchQuickAction('food')}><Search size={17}/><span><b>Lebensmittel suchen</b><small>Produktsuche öffnen</small></span></button>
+      </div>}
+      <button type="button" className="quick-launcher-toggle" aria-label={quickActionsOpen ? 'Schnellaktionen schließen' : 'Schnellaktionen öffnen'} aria-expanded={quickActionsOpen} onClick={() => setQuickActionsOpen(value => !value)}>{quickActionsOpen ? <X size={23}/> : <Plus size={24}/>}</button>
+    </div>
+"""
+app = replace_once(app, "    {selectedFood && <FoodModal", fab_markup + "    {selectedFood && <FoodModal", "global quick action popout")
+app_path.write_text(app)
+
+capture_path = root / "src/components/MealCaptureTools.tsx"
+capture = capture_path.read_text()
+capture = replace_once(capture, "  useEffect(() => {\n    if (!webActive || Capacitor.isNativePlatform()) return;", """  useEffect(() => {
+    const handleQuickAction = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === 'barcode') void start();
+    };
+    window.addEventListener('pookalories:quick-action', handleQuickAction);
+    return () => window.removeEventListener('pookalories:quick-action', handleQuickAction);
+  }, []);
+
+  useEffect(() => {
+    if (!webActive || Capacitor.isNativePlatform()) return;""", "barcode scanner quick launch event")
+capture = replace_once(capture, "  useEffect(() => () => {\n    try { webRecognition.current?.stop(); } catch { /* ignore */ }", """  useEffect(() => {
+    const handleQuickAction = (event: Event) => {
+      const action = (event as CustomEvent<string>).detail;
+      if (action === 'photo') fileInput.current?.click();
+      if (action === 'voice') void (listening ? stopDictation() : startDictation());
+    };
+    window.addEventListener('pookalories:quick-action', handleQuickAction);
+    return () => window.removeEventListener('pookalories:quick-action', handleQuickAction);
+  }, [listening, currentText]);
+
+  useEffect(() => () => {
+    try { webRecognition.current?.stop(); } catch { /* ignore */ }""", "photo and voice quick launch events")
+capture = replace_once(capture, '<input type="file" accept="image/*" capture="environment" onChange={handlePhotoChange}/>', '<input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={handlePhotoChange}/>', "photo picker input ref")
+capture_path.write_text(capture)
+
+styles_path.write_text(styles_path.read_text() + r'''
+/* 0.9.9 interaction polish: meal drill-down, global quick launcher and form hints. */
+.meal-row-button{width:100%;text-align:left;background:var(--surface);color:var(--text);cursor:pointer;transition:transform .16s ease,border-color .16s ease,background .16s ease}
+.meal-row-button:hover{border-color:var(--purple2);background:var(--bg);transform:translateY(-1px)}
+.meal-row-button:active{transform:scale(.985)}
+.meal-row-chevron{color:var(--muted);flex-shrink:0}
+.meal-detail-page{gap:15px}
+.meal-detail-back{justify-self:start}
+.meal-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.meal-detail-heading h2{font-size:23px;margin:6px 0 3px;letter-spacing:-.6px}
+.meal-detail-heading p{margin:0;color:var(--muted);font-size:11px}
+.meal-detail-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:var(--purple-soft);color:var(--purple);flex-shrink:0}
+.meal-detail-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:18px}
+.meal-detail-stats>div{display:grid;gap:5px;padding:12px 10px;border-radius:12px;background:var(--bg);min-width:0}
+.meal-detail-stats span{font-size:9px;color:var(--muted)}
+.meal-detail-stats b{font-size:13px;overflow-wrap:anywhere}
+.meal-detail-list{display:grid;gap:8px}
+.meal-detail-entry{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.meal-detail-entry-copy{display:grid;gap:4px;flex:1;min-width:0}
+.meal-detail-entry-copy b{font-size:12px}
+.meal-detail-entry-copy span,.meal-detail-entry-copy small{font-size:10px;color:var(--muted);line-height:1.45}
+.meal-detail-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.meal-detail-actions button{flex:1 1 190px;justify-content:center}
+.input-guidance{display:block;color:var(--muted);font-size:10px;line-height:1.45;margin:5px 0 2px}
+.quick-launcher{position:fixed;right:clamp(18px,4vw,36px);bottom:28px;z-index:42;display:grid;justify-items:end;gap:12px}
+.quick-launcher-toggle{width:58px;height:58px;border:0;border-radius:19px;background:linear-gradient(145deg,#a78bfa,#7c3aed);color:white;display:grid;place-items:center;box-shadow:0 10px 28px rgba(91,55,160,.32);cursor:pointer;transition:transform .2s ease,box-shadow .2s ease}
+.quick-launcher-toggle:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 14px 32px rgba(91,55,160,.4)}
+.quick-launcher-toggle:active{transform:scale(.93)}
+.quick-launcher-menu{width:min(290px,calc(100vw - 32px));display:grid;gap:5px;padding:9px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 18px 48px rgba(35,25,55,.2);animation:quick-launcher-in .17s ease-out}
+.quick-launcher-menu>button{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:12px;padding:10px 11px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.quick-launcher-menu>button:hover{background:var(--purple-soft);color:var(--purple)}
+.quick-launcher-menu>button>svg{flex-shrink:0;color:var(--purple)}
+.quick-launcher-menu>button span{display:grid;gap:2px;min-width:0}
+.quick-launcher-menu>button b{font-size:11px}
+.quick-launcher-menu>button small{font-size:9px;color:var(--muted)}
+.quick-launcher-scrim{position:fixed;inset:0;z-index:41;border:0;background:rgba(22,16,34,.10)}
+@keyframes quick-launcher-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:820px){.quick-launcher{right:18px;bottom:calc(82px + env(safe-area-inset-bottom))}.quick-launcher-toggle{width:54px;height:54px;border-radius:18px}}
+@media(max-width:570px){.meal-detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.meal-detail-heading h2{font-size:20px}.meal-detail-actions{display:grid}.meal-detail-actions button{width:100%}.quick-launcher{right:14px;bottom:calc(78px + env(safe-area-inset-bottom))}.quick-launcher-menu{width:min(270px,calc(100vw - 28px))}}
+@media(prefers-reduced-motion:reduce){.quick-launcher-menu{animation:none}.meal-row-button,.quick-launcher-toggle{transition:none}}
+''')
+
+print('Applied Pookalories 0.9.9 with dashboard meal details, global quick actions, input guidance and responsive interaction polish.')
+
+print('Applied Pookalories 0.9.9 with interactive 3D wardrobe, cosmetics, rewards, friends, meal details and global quick actions.')
