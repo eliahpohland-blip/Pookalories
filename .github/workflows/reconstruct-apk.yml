@@ -1660,7 +1660,7 @@ jobs:
                 '  zum beispiel namens marke hausmarke original protein high highprotein belegt belegte belegter belegtes belegten belegen',
                 '  zum beispiel namens marke hausmarke original high highprotein belegt belegte belegter belegtes belegten belegen',
               )
-              old = """  // Mask recognized food aliases and their attached quantities before finding unknown terms.
+              old = r"""  // Mask recognized food aliases and their attached quantities before finding unknown terms.
           const remaining = text.split('');
           selected.forEach(candidate => {
             const start = Math.min(candidate.consumeStart, candidate.start);
