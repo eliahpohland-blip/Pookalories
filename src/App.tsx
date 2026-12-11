@@ -268,6 +268,7 @@ function App() {
   const visibleRecipeIdeas = recipeIdeas.length ? recipeIdeas : (veganOnly ? fallbackVeganRecipes : fallbackRecipes);
   const rotation = getRecipeRotation(clockNow);
   const veganFeature = getDailyVeganFeature(rotation.meal, today());
+  // Six generated/fallback suggestions plus one vegan daily highlight make seven recipe cards.
   const recipeCandidates = [
     ...visibleRecipeIdeas.filter(item => !veganOnly || item.isVegan),
     ...(veganOnly ? fallbackVeganRecipes : fallbackRecipes),
