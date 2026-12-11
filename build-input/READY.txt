@@ -1,2 +1,3 @@
 Pookalories 0.9.0 community update: login and local guest entry; Pookie mascot with daily 1-10 rotating tracking tasks, satisfaction, coins, XP, accessories shop, weekly/monthly progress; secure friends codes, friend requests and daily/week/month rankings; time-of-day breakfast/lunch/dinner recipe rotation with countdown, vegan-only switch and daily household vegan feature. Preserve existing diary, photo analysis, barcode scanner, dictation, training and health features.
 
+
