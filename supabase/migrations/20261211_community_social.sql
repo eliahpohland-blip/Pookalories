@@ -46,7 +46,6 @@ begin
   requested_name := left(coalesce(
     new.raw_user_meta_data ->> 'full_name',
     new.raw_user_meta_data ->> 'name',
-    nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
     'Pookie'
   ), 32);
 
@@ -74,7 +73,6 @@ select
   left(coalesce(
     u.raw_user_meta_data ->> 'full_name',
     u.raw_user_meta_data ->> 'name',
-    nullif(split_part(coalesce(u.email, ''), '@', 1), ''),
     'Pookie'
   ), 32)
 from auth.users u
