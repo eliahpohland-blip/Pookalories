@@ -16,7 +16,8 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.7"
+package["version"] = "0.9.8"
+deps["three"] = "^0.170.0"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -1775,4 +1776,611 @@ migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
 
-print('Applied Pookalories 0.9.7 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
+
+
+# Pookie 3D wardrobe, cosmetic slots and expanded reward collection.
+hub_path = root / "src/components/CommunityHub.tsx"
+hub = hub_path.read_text()
+hub = hub.replace(
+    "import { supabase } from '../lib/supabase';",
+    "import { supabase } from '../lib/supabase';\nimport Pookie3DView from './Pookie3DView';"
+)
+hub = hub.replace(
+    "type ShopItem = { id: string; name: string; description: string; emoji: string; price: number };",
+    "type CosmeticSlot = 'head' | 'face' | 'outfit' | 'effect';\ntype ShopItem = { id: string; name: string; description: string; emoji: string; price: number; slot: CosmeticSlot; rewardLevel?: number };"
+)
+shop_start = hub.index("const shopItems: ShopItem[] = [")
+shop_end = hub.index("\n];", shop_start) + 3
+shop_catalog = """const shopItems: ShopItem[] = [
+  { id: 'star-crown', name: 'Sternenkrone', description: 'Ein bisschen Glanz für Pookie.', emoji: '👑', price: 25, slot: 'head' },
+  { id: 'mint-bow', name: 'Minz-Schleife', description: 'Ein frischer Mint-Look.', emoji: '🎀', price: 35, slot: 'head' },
+  { id: 'flower-crown', name: 'Blumenkranz', description: 'Ein Kranz für sonnige Tage.', emoji: '🌼', price: 50, slot: 'head' },
+  { id: 'little-cap', name: 'Pookie-Cap', description: 'Sportlich und gemütlich.', emoji: '🧢', price: 80, slot: 'head' },
+  { id: 'rainbow-scarf', name: 'Regenbogenschal', description: 'Bunte Wärme für Pookie.', emoji: '🌈', price: 65, slot: 'outfit' },
+  { id: 'berry-hoodie', name: 'Beeren-Hoodie', description: 'Pookies kuscheliger Lieblingshoodie.', emoji: '🧥', price: 110, slot: 'outfit' },
+  { id: 'cloud-sweater', name: 'Wolken-Pullover', description: 'Weich, hell und extra flauschig.', emoji: '☁️', price: 135, slot: 'outfit' },
+  { id: 'moon-glasses', name: 'Mondbrille', description: 'Ein kleiner Glow für den Blick.', emoji: '🕶️', price: 90, slot: 'face' },
+  { id: 'pixel-headphones', name: 'Pixel-Kopfhörer', description: 'Pookies Soundtrack für den Tag.', emoji: '🎧', price: 125, slot: 'face' },
+  { id: 'sparkle-aura', name: 'Glitzer-Aura', description: 'Ein sanfter Sternen-Schein.', emoji: '✨', price: 180, slot: 'effect' },
+  { id: 'rainbow-wings', name: 'Regenbogenflügel', description: 'Ein farbenfroher Auftritt.', emoji: '🪽', price: 220, slot: 'effect' },
+  { id: 'cosmic-crown', name: 'Kosmische Krone', description: 'Level-Belohnung: Pookies Sternenmoment.', emoji: '🌟', price: 0, slot: 'head', rewardLevel: 5 },
+  { id: 'starlight-aura', name: 'Sternenstaub-Aura', description: 'Level-Belohnung: ein leuchtender Wirbel.', emoji: '💫', price: 0, slot: 'effect', rewardLevel: 10 },
+  { id: 'galaxy-wings', name: 'Galaxie-Flügel', description: 'Level-Belohnung: Pookies großer Auftritt.', emoji: '🌌', price: 0, slot: 'effect', rewardLevel: 15 },
+];
+const slotLabels: Record<CosmeticSlot, string> = { head: 'Kopf', face: 'Gesicht', outfit: 'Outfit', effect: 'Effekte' };"""
+hub = hub[:shop_start] + shop_catalog + hub[shop_end:]
+mascot_start = hub.find("function MascotFigure(")
+mascot_end = hub.find("export default function CommunityHub", mascot_start)
+if mascot_start < 0 or mascot_end < 0:
+    raise SystemExit("MascotFigure replacement anchors not found")
+hub = hub[:mascot_start] + hub[mascot_end:]
+hub = hub.replace(
+    "useState<'home' | 'tasks' | 'shop' | 'history'>('home')",
+    "useState<'home' | 'tasks' | 'wardrobe' | 'shop' | 'history'>('home')"
+)
+hub = hub.replace(
+    "const [shopMessage, setShopMessage] = useState('');",
+    "const [shopMessage, setShopMessage] = useState('');\n  const [wardrobeFilter, setWardrobeFilter] = useState<CosmeticSlot | 'all'>('all');"
+)
+hub = hub.replace(
+    "const level = Math.floor(state.xp / 25) + 1;",
+    "const level = Math.floor(state.xp / 25) + 1;\n  const equippedItems = state.equippedItems ?? (state.equippedItem ? { [state.equippedItem === 'rainbow-scarf' ? 'outfit' : 'head']: state.equippedItem } : {});"
+)
+buy_start = hub.find("  function buy(item: ShopItem) {")
+buy_end = hub.find("\n  const weekDays", buy_start)
+if buy_start < 0 or buy_end < 0:
+    raise SystemExit("Shop purchase function anchors not found")
+buy_function = """  function buy(item: ShopItem) {
+    const current = getCommunityState();
+    const equipped: Partial<Record<CosmeticSlot, string>> = { ...(current.equippedItems ?? {}) };
+    if (!equipped.head && current.equippedItem && current.equippedItem !== 'rainbow-scarf') equipped.head = current.equippedItem;
+    if (!equipped.outfit && current.equippedItem === 'rainbow-scarf') equipped.outfit = current.equippedItem;
+    const owned = current.ownedItems.includes(item.id);
+
+    if (owned) {
+      if (equipped[item.slot] === item.id) delete equipped[item.slot];
+      else equipped[item.slot] = item.id;
+      const next = { ...current, equippedItems: equipped, equippedItem: equipped.head ?? '' };
+      saveCommunityState(next); setState(next);
+      setShopMessage(equipped[item.slot] === item.id ? item.name + ' angezogen.' : item.name + ' abgelegt.');
+      return;
+    }
+
+    const currentLevel = Math.floor(current.xp / 25) + 1;
+    if (item.rewardLevel && currentLevel < item.rewardLevel) {
+      setShopMessage('Diese Belohnung wird ab Level ' + item.rewardLevel + ' freigeschaltet.');
+      return;
+    }
+    const price = item.rewardLevel ? 0 : item.price;
+    if (current.coins < price) {
+      setShopMessage('Dir fehlen noch ' + (price - current.coins) + ' Pookie-Münzen.');
+      return;
+    }
+    const next = {
+      ...current,
+      coins: current.coins - price,
+      ownedItems: [...current.ownedItems, item.id],
+      equippedItems: { ...equipped, [item.slot]: item.id },
+      equippedItem: item.slot === 'head' ? item.id : (equipped.head ?? ''),
+    };
+    saveCommunityState(next); setState(next);
+    setShopMessage(item.rewardLevel ? item.name + ' als Level-Belohnung erhalten!' : item.name + ' gehört jetzt Pookie!');
+  }
+"""
+hub = hub[:buy_start] + buy_function + hub[buy_end:]
+hub = hub.replace(
+    '<div className="community-mascot-stage"><MascotFigure item={state.equippedItem}/><div className="community-mascot-mood">',
+    '<div className="community-mascot-stage"><Pookie3DView equippedItems={equippedItems} compact onTap={() => setActiveTab("wardrobe")}/><div className="community-mascot-mood">'
+)
+hub = hub.replace(
+    '<button className={activeTab === \\'shop\\' ? \\'active\\' : \\'\\'} onClick={() => setActiveTab(\\'shop\\')}><ShoppingBag size={15}/> Shop</button>',
+    '<button className={activeTab === \\'wardrobe\\' ? \\'active\\' : \\'\\'} onClick={() => setActiveTab(\\'wardrobe\\')}><Shirt size={15}/> Wardrobe</button>\n      <button className={activeTab === \\'shop\\' ? \\'active\\' : \\'\\'} onClick={() => setActiveTab(\\'shop\\')}><ShoppingBag size={15}/> Shop</button>'
+)
+hub = hub.replace(
+    "import { Award, BookOpen, Check, CheckCircle2, Coins, Heart, ShoppingBag, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';",
+    "import { Award, BookOpen, Check, CheckCircle2, Coins, Heart, ShoppingBag, Shirt, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';"
+)
+shop_start = hub.find("    {activeTab === 'shop' &&")
+shop_end = hub.find("    {activeTab === 'history' &&", shop_start)
+if shop_start < 0 or shop_end < 0:
+    raise SystemExit("Shop panel anchors not found")
+wardrobe_and_shop = r'''    {activeTab === 'wardrobe' && <section className="card community-card pookie-wardrobe-card">
+      <div className="community-card-heading"><div><p className="eyebrow">POOKIES KLEIDERSCHRANK</p><h3>Dein Pookie, dein Style</h3></div><span className="shop-balance"><Coins size={15}/>{state.coins}</span></div>
+      <p className="community-soft-note">Ziehe Pookie mit der Maus oder deinem Finger, um ihn komplett zu drehen. Du kannst mehrere Cosmetics gleichzeitig kombinieren.</p>
+      <div className="pookie-wardrobe-layout">
+        <div className="pookie-wardrobe-stage"><Pookie3DView equippedItems={equippedItems}/><span className="pookie-wardrobe-hint">360° · Ziehen zum Drehen</span></div>
+        <div className="pookie-wardrobe-inventory">
+          <div className="pookie-wardrobe-filters">
+            <button className={wardrobeFilter === 'all' ? 'active' : ''} onClick={() => setWardrobeFilter('all')}>Alle</button>
+            {(Object.keys(slotLabels) as CosmeticSlot[]).map(slot => <button key={slot} className={wardrobeFilter === slot ? 'active' : ''} onClick={() => setWardrobeFilter(slot)}>{slotLabels[slot]}</button>)}
+          </div>
+          <div className="pookie-wardrobe-grid">
+            {shopItems.filter(item => state.ownedItems.includes(item.id) && (wardrobeFilter === 'all' || item.slot === wardrobeFilter)).map(item => {
+              const equipped = equippedItems[item.slot] === item.id;
+              return <button type="button" key={item.id} className={'pookie-wardrobe-item' + (equipped ? ' is-equipped' : '')} onClick={() => buy(item)} aria-pressed={equipped}>
+                <span>{item.emoji}</span><b>{item.name}</b><small>{equipped ? 'Getragen · Ablegen' : 'An Pookie anziehen'}</small>
+              </button>;
+            })}
+            {!shopItems.some(item => state.ownedItems.includes(item.id) && (wardrobeFilter === 'all' || item.slot === wardrobeFilter)) && <div className="pookie-wardrobe-empty"><Sparkles size={22}/><b>Noch nichts im Schrank</b><span>Im Shop warten neue Looks und Level-Rewards auf dich.</span><button className="primary-button" onClick={() => setActiveTab('shop')}>Zum Shop</button></div>}
+          </div>
+        </div>
+      </div>
+      {shopMessage && <p className="community-soft-note" role="status">{shopMessage}</p>}
+    </section>}
+
+    {activeTab === 'shop' && <section className="card community-card"><div className="community-card-heading"><div><p className="eyebrow">POOKIE'S COSMETIC STORE</p><h3>Neue Looks entdecken</h3></div><span className="shop-balance"><Coins size={15}/>{state.coins}</span></div>
+      <p className="community-soft-note">Verdiene Münzen mit deinen Tagesaufgaben. Level-Rewards sind kostenlos, sobald du das jeweilige Level erreichst.</p>
+      <div className="pookie-shop-feature"><Pookie3DView equippedItems={equippedItems} compact/><div><b>Dein aktueller Look</b><span>Jedes Teil bleibt dauerhaft in deinem Kleiderschrank. Kombiniere Kopf, Gesicht, Outfit und Effekte.</span><button className="secondary-button" onClick={() => setActiveTab('wardrobe')}>Wardrobe öffnen</button></div></div>
+      <div className="pookie-shop-grid">{shopItems.map(item => {
+        const owned = state.ownedItems.includes(item.id);
+        const equipped = equippedItems[item.slot] === item.id;
+        const rewardLocked = !!item.rewardLevel && level < item.rewardLevel;
+        const canClaimReward = !!item.rewardLevel && !rewardLocked;
+        const canAfford = state.coins >= item.price;
+        return <article className={'community-shop-item pookie-shop-item' + (equipped ? ' is-equipped' : '') + (rewardLocked ? ' is-locked' : '')} key={item.id}>
+          <div className="community-shop-preview">{item.emoji}</div><span className="pookie-shop-slot">{slotLabels[item.slot]}{item.rewardLevel ? ' · Level ' + item.rewardLevel : ''}</span><b>{item.name}</b><p>{item.description}</p>
+          <button className={owned ? 'secondary-button' : 'primary-button'} disabled={!owned && (rewardLocked || (!canClaimReward && !canAfford))} onClick={() => buy(item)}>
+            {owned ? equipped ? 'Angezogen ✓' : 'Anziehen' : rewardLocked ? <><LockKeyhole size={13}/> Level {item.rewardLevel}</> : canClaimReward ? <><Gift size={14}/> Belohnung abholen</> : <><Coins size={14}/>{item.price} kaufen</>}
+          </button>
+        </article>;
+      })}</div>
+      {shopMessage && <p className="community-soft-note" role="status">{shopMessage}</p>}
+    </section>}
+'''
+hub = hub[:shop_start] + wardrobe_and_shop + hub[shop_end:]
+hub_path.write_text(hub)
+
+# Build the interactive 3D Pookie model. Its cosmetics are independent slots, so looks can be layered.
+pookie3d_path = root / "src/components/Pookie3DView.tsx"
+pookie3d_path.write_text(r'''import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import * as THREE from 'three';
+
+type EquippedItems = Partial<Record<'head' | 'face' | 'outfit' | 'effect', string>>;
+type Props = { equippedItems: EquippedItems; compact?: boolean; onTap?: () => void };
+
+function sphere(parent: THREE.Group, color: string, position: [number, number, number], scale: [number, number, number], segments = 28) {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1, segments, Math.max(12, Math.floor(segments * 0.7))),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.48, metalness: 0.02 }),
+  );
+  mesh.position.set(...position);
+  mesh.scale.set(...scale);
+  parent.add(mesh);
+  return mesh;
+}
+function torus(parent: THREE.Group, color: string, position: [number, number, number], radius: number, tube: number, rotation: [number, number, number] = [0, 0, 0]) {
+  const mesh = new THREE.Mesh(
+    new THREE.TorusGeometry(radius, tube, 10, 48),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.14 }),
+  );
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  parent.add(mesh);
+  return mesh;
+}
+function addCrown(parent: THREE.Group, color: string) {
+  const gold = new THREE.MeshStandardMaterial({ color, metalness: 0.58, roughness: 0.28 });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.075, 10, 40), gold);
+  band.position.y = 1.1;
+  parent.add(band);
+  for (let index = 0; index < 5; index += 1) {
+    const x = (index - 2) * 0.22;
+    const point = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.36, 4), gold);
+    point.position.set(x, 1.29 + (index % 2) * 0.04, 0.01);
+    point.rotation.y = Math.PI / 4;
+    parent.add(point);
+    sphere(parent, '#FFF3B0', [x, 1.43 + (index % 2) * 0.04, 0.06], [0.055, 0.055, 0.055], 14);
+  }
+}
+function createPookie(equipped: EquippedItems) {
+  const root = new THREE.Group();
+  const purple = new THREE.MeshStandardMaterial({ color: '#A78BFA', roughness: 0.58 });
+  const earPurple = new THREE.MeshStandardMaterial({ color: '#9675EA', roughness: 0.56 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 36), purple);
+  body.scale.set(1.02, 1.16, 0.78);
+  body.position.y = -0.02;
+  root.add(body);
+
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), earPurple);
+    ear.position.set(side * 0.77, 0.87, -0.02);
+    ear.scale.set(0.28, 0.54, 0.24);
+    ear.rotation.z = side * -0.42;
+    root.add(ear);
+    sphere(root, '#E9D5FF', [side * 0.78, 0.88, 0.19], [0.115, 0.31, 0.045], 18);
+    sphere(root, '#F2D8EA', [side * 0.38, -0.92, 0.22], [0.29, 0.16, 0.3], 20);
+    sphere(root, '#A78BFA', [side * 0.9, -0.46, 0.02], [0.22, 0.29, 0.25], 20);
+  }
+
+  sphere(root, '#33264D', [-0.32, 0.16, 0.69], [0.075, 0.12, 0.065], 22);
+  sphere(root, '#33264D', [0.32, 0.16, 0.69], [0.075, 0.12, 0.065], 22);
+  sphere(root, '#FFFFFF', [-0.34, 0.21, 0.745], [0.022, 0.03, 0.018], 12);
+  sphere(root, '#FFFFFF', [0.30, 0.21, 0.745], [0.022, 0.03, 0.018], 12);
+  sphere(root, '#F4B6D2', [-0.59, -0.12, 0.57], [0.16, 0.09, 0.045], 20);
+  sphere(root, '#F4B6D2', [0.59, -0.12, 0.57], [0.16, 0.09, 0.045], 20);
+  const smileCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.15, -0.25, 0.69),
+    new THREE.Vector3(0, -0.34, 0.74),
+    new THREE.Vector3(0.15, -0.25, 0.69),
+  ]);
+  root.add(new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 18, 0.025, 8, false), new THREE.MeshStandardMaterial({ color: '#33264D', roughness: 0.7 })));
+  sphere(root, '#E9D5FF', [0, -0.62, 0.67], [0.34, 0.13, 0.035], 22);
+
+  const head = equipped.head;
+  if (head === 'star-crown' || head === 'cosmic-crown') addCrown(root, head === 'cosmic-crown' ? '#F5C45E' : '#E8C56A');
+  if (head === 'mint-bow') {
+    sphere(root, '#80DCCB', [-0.56, 0.98, 0.41], [0.22, 0.15, 0.12], 22);
+    const bow = sphere(root, '#80DCCB', [-0.3, 0.98, 0.43], [0.22, 0.15, 0.12], 22);
+    bow.rotation.z = -0.3;
+    sphere(root, '#F8E8B8', [-0.43, 0.98, 0.54], [0.09, 0.09, 0.07], 18);
+  }
+  if (head === 'flower-crown') {
+    torus(root, '#6DBD8A', [0, 0.91, 0.02], 0.61, 0.055, [0.2, 0, 0]);
+    for (let index = 0; index < 7; index += 1) {
+      const angle = Math.PI * (0.12 + index * 0.76 / 6);
+      const x = Math.cos(angle) * 0.64;
+      const y = 0.91 + Math.sin(angle) * 0.33;
+      sphere(root, index % 2 ? '#FFE08A' : '#F6AFCB', [x, y, 0.32], [0.12, 0.12, 0.08], 16);
+      sphere(root, '#FFF6D6', [x, y + 0.01, 0.4], [0.045, 0.045, 0.035], 12);
+    }
+  }
+  if (head === 'little-cap') {
+    sphere(root, '#5F74C9', [0, 1.08, 0.02], [0.69, 0.28, 0.52], 24);
+    const brim = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ color: '#4357AB', roughness: 0.5 }));
+    brim.position.set(0, 0.98, 0.43);
+    brim.scale.set(0.56, 0.065, 0.24);
+    root.add(brim);
+  }
+
+  if (equipped.face === 'moon-glasses') {
+    torus(root, '#E8C56A', [-0.32, 0.16, 0.77], 0.19, 0.035);
+    torus(root, '#E8C56A', [0.32, 0.16, 0.77], 0.19, 0.035);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.035), new THREE.MeshStandardMaterial({ color: '#E8C56A', metalness: 0.5 }));
+    bridge.position.set(0, 0.16, 0.78);
+    root.add(bridge);
+  }
+  if (equipped.face === 'pixel-headphones') {
+    torus(root, '#5D5BD6', [0, 0.21, 0.04], 0.91, 0.085, [0, 0, 0]);
+    sphere(root, '#4D4ACB', [-0.91, 0.14, 0.17], [0.2, 0.27, 0.18], 20);
+    sphere(root, '#4D4ACB', [0.91, 0.14, 0.17], [0.2, 0.27, 0.18], 20);
+    sphere(root, '#A5A0FF', [-0.94, 0.14, 0.3], [0.09, 0.14, 0.06], 16);
+    sphere(root, '#A5A0FF', [0.94, 0.14, 0.3], [0.09, 0.14, 0.06], 16);
+  }
+
+  if (equipped.outfit === 'rainbow-scarf') {
+    torus(root, '#F5A5CC', [0, -0.36, 0], 0.7, 0.13, [0.08, 0, 0]);
+    const tail = sphere(root, '#F5A5CC', [0.43, -0.73, 0.57], [0.16, 0.37, 0.07], 18);
+    tail.rotation.z = -0.22;
+    sphere(root, '#F9D38A', [0.43, -0.86, 0.635], [0.1, 0.06, 0.025], 14);
+  }
+  if (equipped.outfit === 'berry-hoodie' || equipped.outfit === 'cloud-sweater') {
+    const outfitColor = equipped.outfit === 'berry-hoodie' ? '#B86FBA' : '#DDE8F8';
+    torus(root, outfitColor, [0, -0.63, 0.01], 0.68, 0.15, [0, 0, 0]);
+    sphere(root, outfitColor, [0, -0.78, 0.53], [0.44, 0.22, 0.1], 20);
+    if (equipped.outfit === 'berry-hoodie') {
+      sphere(root, '#F6D6F0', [-0.18, -0.75, 0.62], [0.035, 0.13, 0.02], 12);
+      sphere(root, '#F6D6F0', [0.18, -0.75, 0.62], [0.035, 0.13, 0.02], 12);
+    }
+  }
+
+  if (equipped.effect === 'rainbow-wings' || equipped.effect === 'galaxy-wings') {
+    const wingColor = equipped.effect === 'galaxy-wings' ? '#5966C9' : '#F29CCB';
+    for (const side of [-1, 1]) {
+      const wing = sphere(root, wingColor, [side * 0.95, 0.15, -0.36], [0.48, 0.32, 0.13], 24);
+      wing.rotation.z = side * -0.42;
+      sphere(root, equipped.effect === 'galaxy-wings' ? '#D8C3FF' : '#FFD77F', [side * 1.12, 0.22, -0.23], [0.2, 0.16, 0.1], 16);
+    }
+  }
+  if (equipped.effect === 'sparkle-aura' || equipped.effect === 'starlight-aura') {
+    const auraColor = equipped.effect === 'starlight-aura' ? '#F4CF78' : '#C7B5FF';
+    torus(root, auraColor, [0, -0.02, 0], 1.18, 0.035, [Math.PI / 2.55, 0.12, 0]);
+    for (let index = 0; index < 5; index += 1) {
+      const angle = index * Math.PI * 0.4;
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshStandardMaterial({ color: auraColor, metalness: 0.3, roughness: 0.3 }));
+      star.position.set(Math.cos(angle) * 1.15, Math.sin(angle) * 0.82, 0.35 + (index % 2) * 0.08);
+      root.add(star);
+    }
+  }
+  return root;
+}
+
+export default function Pookie3DView({ equippedItems, compact = false, onTap }: Props) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<THREE.Group | null>(null);
+  const dragRef = useRef<{ startX: number; startYaw: number; moved: boolean } | null>(null);
+  const autoRotateRef = useRef(false);
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [webglError, setWebglError] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const signature = ['head', 'face', 'outfit', 'effect'].map(slot => equippedItems[slot as keyof EquippedItems] || '').join('|');
+
+  useEffect(() => { autoRotateRef.current = autoRotate; }, [autoRotate]);
+
+  useEffect(() => {
+    const host = mountRef.current;
+    if (!host) return undefined;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
+    } catch {
+      setWebglError(true);
+      return undefined;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1.35 : 1.7));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
+    camera.position.set(0, 0.05, compact ? 4.65 : 5.1);
+    const ambient = new THREE.HemisphereLight('#FFFFFF', '#8A75B5', 2.0);
+    scene.add(ambient);
+    const keyLight = new THREE.DirectionalLight('#FFFFFF', 3.0);
+    keyLight.position.set(-3, 4, 5);
+    scene.add(keyLight);
+    const rimLight = new THREE.PointLight('#B5D9FF', 18, 10);
+    rimLight.position.set(3, 1, -3);
+    scene.add(rimLight);
+
+    const floorShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 48),
+      new THREE.MeshBasicMaterial({ color: '#8D76C3', transparent: true, opacity: 0.11 }),
+    );
+    floorShadow.rotation.x = -Math.PI / 2;
+    floorShadow.scale.set(1.0, 0.38, 1);
+    floorShadow.position.y = -1.12;
+    scene.add(floorShadow);
+
+    const root = createPookie(Object.fromEntries(['head', 'face', 'outfit', 'effect'].map((slot, index) => [slot, signature.split('|')[index]])) as EquippedItems);
+    rootRef.current = root;
+    scene.add(root);
+
+    const resize = () => {
+      if (!host.isConnected) return;
+      const width = Math.max(1, host.clientWidth);
+      const height = Math.max(1, host.clientHeight);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    observer?.observe(host);
+    if (!observer) window.addEventListener('resize', resize);
+
+    let animationFrame = 0;
+    const animate = (time: number) => {
+      if (autoRotateRef.current && !dragRef.current) root.rotation.y += 0.006;
+      root.position.y = Math.sin(time * 0.0016) * 0.035;
+      renderer.render(scene, camera);
+      animationFrame = window.requestAnimationFrame(animate);
+    };
+    animationFrame = window.requestAnimationFrame(animate);
+
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+      observer?.disconnect();
+      if (!observer) window.removeEventListener('resize', resize);
+      rootRef.current = null;
+      scene.traverse(object => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach(material => material.dispose());
+        }
+      });
+      renderer.dispose();
+      if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
+    };
+  }, [signature, compact]);
+
+  function pointerDown(event: PointerEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest('button')) return;
+    if (event.button !== 0) return;
+    dragRef.current = { startX: event.clientX, startYaw: rootRef.current?.rotation.y ?? 0, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function pointerMove(event: PointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const delta = event.clientX - drag.startX;
+    if (Math.abs(delta) > 3) drag.moved = true;
+    if (drag.moved && rootRef.current) rootRef.current.rotation.y = drag.startYaw + delta * 0.012;
+  }
+  function pointerUp(event: PointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (!drag.moved) onTap?.();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+  function resetView() {
+    if (rootRef.current) rootRef.current.rotation.y = 0;
+    setAutoRotate(false);
+  }
+
+  return <div className={'pookie-3d-shell' + (compact ? ' is-compact' : '')}>
+    <div
+      className={'pookie-3d-stage' + (dragging ? ' is-dragging' : '')}
+      ref={mountRef}
+      onPointerDown={pointerDown}
+      onPointerMove={pointerMove}
+      onPointerUp={pointerUp}
+      onPointerCancel={() => { dragRef.current = null; setDragging(false); }}
+      onPointerLeave={() => { if (dragRef.current && !dragRef.current.moved) dragRef.current = null; }}
+      onPointerMoveCapture={event => { if (dragRef.current && Math.abs(event.clientX - dragRef.current.startX) > 3) setDragging(true); }}
+      aria-label="Pookie in 3D. Ziehe nach links oder rechts, um ihn um 360 Grad zu drehen."
+    >
+      {webglError && <div className="pookie-3d-fallback"><span>💜</span><b>Pookie möchte sich gerade nicht drehen.</b><small>WebGL ist auf diesem Gerät nicht verfügbar.</small></div>}
+    </div>
+    {!compact && <div className="pookie-3d-controls">
+      <span><RotateCw size={13}/> Ziehen zum Drehen</span>
+      <button type="button" className={autoRotate ? 'active' : ''} onClick={() => setAutoRotate(value => !value)}><RefreshCw size={13}/>{autoRotate ? 'Drehung stoppen' : '360°-Modus'}</button>
+      <button type="button" onClick={resetView}>Zurücksetzen</button>
+    </div>}
+  </div>;
+}
+''')
+
+# Make cosmetic state backward-compatible with existing single-slot accessories.
+types_path = root / "src/types.ts"
+types = types_path.read_text()
+types = types.replace(
+    "  equippedItem: string;\n  dailyScores: Record<string, number>;",
+    "  equippedItem: string;\n  equippedItems?: Partial<Record<'head' | 'face' | 'outfit' | 'effect', string>>;\n  dailyScores: Record<string, number>;"
+)
+types_path.write_text(types)
+
+community_state_path = root / "src/lib/communityState.ts"
+community_state = community_state_path.read_text()
+community_state = community_state.replace(
+    "  equippedItem: '',\n  dailyScores: {},",
+    "  equippedItem: '',\n  equippedItems: {},\n  dailyScores: {},"
+)
+community_state = community_state.replace(
+    "      equippedItem: typeof value.equippedItem === 'string' ? value.equippedItem : '',\n      dailyScores:",
+    """      equippedItem: typeof value.equippedItem === 'string' ? value.equippedItem : '',
+      equippedItems: value.equippedItems && typeof value.equippedItems === 'object'
+        ? value.equippedItems
+        : value.equippedItem
+          ? (value.equippedItem === 'rainbow-scarf' ? { outfit: value.equippedItem } : { head: value.equippedItem })
+          : {},
+      dailyScores:"""
+)
+community_state_path.write_text(community_state)
+
+# Friend request acceptance is moved to a narrowly scoped RPC; requests can be sent, received, cancelled and removed.
+friends_path = root / "src/components/FriendsHub.tsx"
+friends = friends_path.read_text()
+friends = friends.replace(
+    "import { Check, Copy, Crown, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X } from 'lucide-react';",
+    "import { Check, Copy, Crown, Plus, RefreshCw, ShieldCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';"
+)
+old_accept = """        const { error } = await supabase.from('friendships').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', id);
+        if (error) throw error;"""
+new_accept = """        const { data: accepted, error } = await supabase.rpc('accept_community_friend_request', { request_id: id });
+        if (error) throw error;
+        if (!accepted) throw new Error('Diese Anfrage ist nicht mehr offen oder gehört nicht zu deinem Konto.');"""
+if old_accept not in friends:
+    raise SystemExit("Friend acceptance update anchor not found")
+friends = friends.replace(old_accept, new_accept)
+anchor = """  async function copyCode() {"""
+remove_function = """  async function removeFriend(id: string) {
+    if (!window.confirm('Möchtest du diese Freundschaft wirklich beenden?')) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const { error } = await supabase.from('friendships').delete().eq('id', id);
+      if (error) throw error;
+      setMessage('Freundschaft entfernt.');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Freundschaft konnte nicht entfernt werden.');
+    } finally { setBusy(false); }
+  }
+
+"""
+if anchor not in friends:
+    raise SystemExit("Friends copy function anchor not found")
+friends = friends.replace(anchor, remove_function + anchor)
+friends = friends.replace(
+    "if (!user) { setUserId(''); setAuthChecked(true); return; }",
+    "if (!user) { setUserId(''); setMyProfile(null); setFriendships([]); setProfiles({}); setScores([]); setAuthChecked(true); return; }"
+)
+friends = friends.replace(
+    """      <h3 className="friends-subheading">Deine Freundesliste</h3>""",
+    """      <h3 className="friends-subheading">Gesendete Anfragen</h3>
+      {friendships.filter(item => item.status === 'pending' && item.requester_id === userId).length
+        ? friendships.filter(item => item.status === 'pending' && item.requester_id === userId).map(item => <div className="friend-row" key={item.id}><div className="friend-avatar">{(profiles[item.addressee_id]?.display_name || 'F').slice(0,1).toUpperCase()}</div><div><b>{profiles[item.addressee_id]?.display_name || 'Pookie'}</b><small>Anfrage gesendet · wartet auf Antwort</small></div><button className="secondary-button" disabled={busy} onClick={() => void answerRequest(item.id, false)}><X size={14}/> Zurückziehen</button></div>)
+        : <p className="community-soft-note">Du hast keine offenen gesendeten Anfragen.</p>}
+      <h3 className="friends-subheading">Deine Freundesliste</h3>"""
+)
+old_friend_row = """return <div className="friend-row" key={item.id}><div className="friend-avatar">{(profiles[id]?.display_name || 'F').slice(0,1).toUpperCase()}</div><div><b>{profiles[id]?.display_name || 'Freund'}</b><small>Verbunden</small></div></div>;"""
+new_friend_row = """return <div className="friend-row" key={item.id}><div className="friend-avatar">{(profiles[id]?.display_name || 'F').slice(0,1).toUpperCase()}</div><div><b>{profiles[id]?.display_name || 'Freund'}</b><small>Verbunden · Score wird nur mit dir geteilt</small></div><button className="secondary-button friend-remove-button" disabled={busy} onClick={() => void removeFriend(item.id)}><UserMinus size={14}/> Entfernen</button></div>;"""
+if old_friend_row not in friends:
+    raise SystemExit("Accepted friend row anchor not found")
+friends = friends.replace(old_friend_row, new_friend_row)
+friends_path.write_text(friends)
+
+# Add 3D stage, wardrobe, shop, and responsive inventory styling.
+styles_path = root / "src/styles.css"
+styles_path.write_text(styles_path.read_text() + r'''
+
+/* Pookie 3D wardrobe and cosmetic collection. */
+.pookie-3d-shell{width:100%;min-width:0;display:grid;gap:8px}
+.pookie-3d-stage{position:relative;width:100%;height:390px;overflow:hidden;border:1px solid color-mix(in srgb,var(--purple) 18%,var(--line));border-radius:20px;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,#C4B5FD 30%,var(--surface)),var(--surface) 66%);cursor:grab;touch-action:pan-y;user-select:none}
+.pookie-3d-stage.is-dragging{cursor:grabbing}
+.pookie-3d-stage canvas{width:100%;height:100%;outline:none}
+.pookie-3d-shell.is-compact .pookie-3d-stage{height:190px;border:0;background:transparent;overflow:visible}
+.pookie-3d-controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
+.pookie-3d-controls>span{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;margin-right:5px}
+.pookie-3d-controls button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font-size:10px;font-weight:700}
+.pookie-3d-controls button.active{border-color:var(--purple);background:var(--purple-soft);color:var(--purple)}
+.pookie-3d-fallback{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:7px;color:var(--muted);font-size:11px;text-align:center}
+.pookie-3d-fallback span{font-size:38px}
+.pookie-3d-fallback b{color:var(--text)}
+.community-mascot-stage .pookie-3d-shell{width:100%;max-width:230px;justify-self:center}
+.community-mascot-stage .pookie-3d-stage{height:185px;cursor:grab}
+.pookie-wardrobe-card{display:grid;gap:14px}
+.pookie-wardrobe-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(260px,.95fr);align-items:start;gap:16px}
+.pookie-wardrobe-stage{display:grid;gap:8px;min-width:0}
+.pookie-wardrobe-stage .pookie-3d-stage{height:430px}
+.pookie-wardrobe-hint{color:var(--muted);font-size:10px;text-align:center}
+.pookie-wardrobe-inventory{min-width:0;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--bg)}
+.pookie-wardrobe-filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.pookie-wardrobe-filters button{border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--muted);padding:7px 10px;font-size:9px;font-weight:800}
+.pookie-wardrobe-filters button.active{border-color:var(--purple);background:var(--purple-soft);color:var(--purple)}
+.pookie-wardrobe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pookie-wardrobe-item{display:grid;justify-items:start;gap:5px;min-width:0;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);text-align:left}
+.pookie-wardrobe-item.is-equipped{border-color:var(--purple);background:var(--purple-soft)}
+.pookie-wardrobe-item>span{font-size:25px}
+.pookie-wardrobe-item>b{font-size:10px}
+.pookie-wardrobe-item>small{font-size:9px;color:var(--muted)}
+.pookie-wardrobe-empty{grid-column:1/-1;display:grid;justify-items:center;gap:8px;padding:24px 12px;color:var(--muted);text-align:center}
+.pookie-wardrobe-empty b{color:var(--text);font-size:12px}
+.pookie-wardrobe-empty span{max-width:220px;font-size:10px;line-height:1.5}
+.pookie-shop-feature{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;gap:14px;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--bg)}
+.pookie-shop-feature>div:last-child{display:grid;justify-items:start;gap:7px}
+.pookie-shop-feature b{font-size:12px}
+.pookie-shop-feature span{color:var(--muted);font-size:10px;line-height:1.5}
+.pookie-shop-feature .secondary-button{min-height:32px;padding:7px 10px;font-size:10px}
+.pookie-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+.pookie-shop-item{position:relative}
+.pookie-shop-item.is-locked{opacity:.82}
+.pookie-shop-slot{color:var(--muted);font-size:8px;font-weight:900;text-transform:uppercase;letter-spacing:.6px}
+.pookie-shop-item button:disabled{opacity:.55;cursor:not-allowed}
+.friend-remove-button{margin-left:auto;white-space:nowrap}
+@media(max-width:850px){
+  .pookie-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pookie-wardrobe-layout{grid-template-columns:minmax(0,1fr)}
+  .pookie-wardrobe-stage .pookie-3d-stage{height:360px}
+}
+@media(max-width:640px){
+  .pookie-3d-stage{height:330px}
+  .community-mascot-stage .pookie-3d-stage{height:180px}
+  .pookie-wardrobe-stage .pookie-3d-stage{height:330px}
+  .pookie-wardrobe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pookie-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pookie-shop-feature{grid-template-columns:105px minmax(0,1fr)}
+  .pookie-shop-feature .pookie-3d-stage{height:150px}
+  .pookie-3d-controls{gap:5px}
+  .pookie-3d-controls button{font-size:9px;padding:7px 8px}
+  .friend-remove-button{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .pookie-3d-stage{scroll-behavior:auto}
+}
+''')
+
+# Include the additional community hardening migration in the generated Android/web source package.
+hardening_source = Path(__file__).resolve().parent.parent / "supabase/migrations/20261211_community_social_hardening.sql"
+hardening_target = root / "supabase/migrations/20261211_community_social_hardening.sql"
+hardening_target.parent.mkdir(parents=True, exist_ok=True)
+hardening_target.write_text(hardening_source.read_text())
+
+print('Applied Pookalories 0.9.8 with interactive 3D wardrobe, layered cosmetics, level rewards, friend-request hardening and existing tracking features.')
