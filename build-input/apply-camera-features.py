@@ -427,7 +427,7 @@ export async function prepareMealPhoto(file: File): Promise<PreparedMealPhoto> {
 
 # Wire capture controls into the diary and foods search.
 app = app_path.read_text()
-app = replace_once(app, "import { App as CapacitorApp } from '@capacitor/app';\n", "import { App as CapacitorApp } from '@capacitor/app';\nimport MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';\nimport { prepareMealPhoto } from './lib/mealPhoto';\nimport 'barcode-detector/polyfill';\n", "App imports")
+app = replace_once(app, "import { App as CapacitorApp } from '@capacitor/app';\n", "import { App as CapacitorApp } from '@capacitor/app';\nimport MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';\nimport CommunityHub from './components/CommunityHub';\nimport FriendsHub from './components/FriendsHub';\nimport { markCommunityAction } from './lib/communityState';\nimport { prepareMealPhoto } from './lib/mealPhoto';\nimport 'barcode-detector/polyfill';\n", "App imports")
 
 app = replace_once(app, "  const [mealSuggestionLookups, setMealSuggestionLookups] = useState<Record<string, MealSuggestionLookup>>({});\n", "  const [mealSuggestionLookups, setMealSuggestionLookups] = useState<Record<string, MealSuggestionLookup>>({});\n  const [mealPhotoPreview, setMealPhotoPreview] = useState('');\n", "photo state")
 
@@ -644,8 +644,75 @@ app = replace_once(app, """  if (!ready || !profile) return <div className="load
   return <div className="app-shell">""", "entry screen render")
 
 
+
+# Add vegan recipe metadata, daily meal rotation and community navigation.
+app = replace_once(app, "type Page = 'dashboard' | 'diary' | 'recipes' | 'foods' | 'progress' | 'training' | 'ai' | 'settings' | 'calculator';", "type Page = 'dashboard' | 'diary' | 'recipes' | 'foods' | 'progress' | 'training' | 'ai' | 'settings' | 'calculator' | 'mascot' | 'friends';", "Page type")
+app = replace_once(app, "type RecipeIdea = { meal: MealType; title: string; description: string; prepMinutes: number; kcal: number; proteinG: number; carbsG: number; fatG: number; ingredients: string[]; steps: string[]; flexibleTip: string };", "type RecipeIdea = { meal: MealType; title: string; description: string; prepMinutes: number; kcal: number; proteinG: number; carbsG: number; fatG: number; ingredients: string[]; steps: string[]; flexibleTip: string; isVegan?: boolean; featuredVegan?: boolean };", "recipe type")
+app = replace_once(app, "const pageTitles: Record<Page, string> = { dashboard: 'Dashboard', diary: 'Tagebuch', recipes: 'Rezeptideen', foods: 'Lebensmittel', progress: 'Activity', training: 'Trainingsplan', ai: 'Pookie AI', settings: 'Einstellungen', calculator: 'Kalorienbedarf' };", "const pageTitles: Record<Page, string> = { dashboard: 'Dashboard', diary: 'Tagebuch', recipes: 'Rezeptideen', foods: 'Lebensmittel', progress: 'Activity', training: 'Trainingsplan', ai: 'Pookie AI', settings: 'Einstellungen', calculator: 'Kalorienbedarf', mascot: 'Pookie & Aufgaben', friends: 'Freunde' };", "page title map")
+app = replace_once(app, "  const [expandedRecipes, setExpandedRecipes] = useState<string[]>([]);", "  const [expandedRecipes, setExpandedRecipes] = useState<string[]>([]);\n  const [veganOnly, setVeganOnly] = useState(() => { try { return localStorage.getItem('pookalories.vegan-only') === 'true'; } catch { return false; } });\n  const [clockNow, setClockNow] = useState(() => new Date());", "recipe settings state")
+app = replace_once(app, "  const visibleRecipeIdeas = recipeIdeas.length ? recipeIdeas : fallbackRecipes;", "  const visibleRecipeIdeas = recipeIdeas.length ? recipeIdeas : (veganOnly ? fallbackVeganRecipes : fallbackRecipes);\n  const rotation = getRecipeRotation(clockNow);\n  const veganFeature = getDailyVeganFeature(rotation.meal, today());\n  const activeRecipeIdeas = visibleRecipeIdeas.filter(item => item.meal === rotation.meal && (!veganOnly || item.isVegan));\n  const recipesForPage = [...activeRecipeIdeas.filter(item => item.title !== veganFeature.title), veganFeature];", "active rotation recipes")
+app = replace_once(app, "  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);", "  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);\n  useEffect(() => { const timer = window.setInterval(() => setClockNow(new Date()), 1000); return () => window.clearInterval(timer); }, []);", "rotation clock timer")
+old_cache = "const cacheKey = " + chr(96) + "pookalories-recipe-ideas-" + "$" + "{today()}" + chr(96) + ";"
+app = replace_once(app, old_cache, "const cacheKey = 'pookalories-recipe-ideas-' + today() + '-' + (veganOnly ? 'vegan' : 'all');", "recipe cache key")
+app = replace_once(app, "setRecipeIdeas(fallbackRecipes);", "setRecipeIdeas(veganOnly ? fallbackVeganRecipes : fallbackRecipes);", "vegan no-key fallback")
+app = replace_once(app, "          preferences: savedFoods.filter(food => food.isFavorite).slice(0, 8).map(food => food.name),", "          preferences: savedFoods.filter(food => food.isFavorite).slice(0, 8).map(food => food.name),\n          veganOnly,", "recipe request vegan flag")
+app = replace_once(app, "const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps)).slice(0, 4) : [];", "const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 4) : [];", "recipe validation vegan")
+
 # Add welcome-screen support to the existing Supabase authentication panel.
 app_path.write_text(app)
+
+app = replace_once(app, """const navItems: { id: Page; label: string; icon: typeof House }[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: House }, { id: 'diary', label: 'Tagebuch', icon: BookOpen },
+    { id: 'recipes', label: 'Rezeptideen', icon: ChefHat }, { id: 'foods', label: 'Lebensmittel', icon: Search }, { id: 'training', label: 'Training', icon: Dumbbell }, { id: 'progress', label: 'Activity', icon: Activity },
+  ];""", """const navItems: { id: Page; label: string; icon: typeof House }[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: House }, { id: 'diary', label: 'Tagebuch', icon: BookOpen },
+    { id: 'recipes', label: 'Rezeptideen', icon: ChefHat }, { id: 'mascot', label: 'Pookie & Shop', icon: Heart },
+    { id: 'friends', label: 'Freunde', icon: Users }, { id: 'foods', label: 'Lebensmittel', icon: Search },
+    { id: 'training', label: 'Training', icon: Dumbbell }, { id: 'progress', label: 'Activity', icon: Activity },
+  ];""", "community navigation")
+
+vegan_catalog = r'''const fallbackVeganRecipes: RecipeIdea[] = [
+  { meal: 'Frühstück', title: 'Apfel-Zimt-Porridge', description: 'Warmes Hafer-Porridge mit Apfel und Zimt – mit Wasser oder Pflanzendrink.', prepMinutes: 8, kcal: 390, proteinG: 11, carbsG: 67, fatG: 9, isVegan: true, ingredients: ['60 g Haferflocken', '200 ml Haferdrink oder Wasser', '1 kleiner Apfel', '1 TL Erdnussmus', 'Zimt'], steps: ['Haferflocken mit Haferdrink oder Wasser in einem Topf erwärmen.', 'Apfel würfeln und die Hälfte kurz mitköcheln lassen.', 'Porridge in eine Schüssel geben.', 'Mit restlichem Apfel, Erdnussmus und Zimt toppen.'], flexibleTip: 'Funktioniert auch mit Banane oder Birne.' },
+  { meal: 'Mittagessen', title: 'Kichererbsen-Tomaten-Pfanne', description: 'Ein günstiges Vorratsgericht aus Kichererbsen, Tomaten und Reis.', prepMinutes: 18, kcal: 520, proteinG: 18, carbsG: 82, fatG: 11, isVegan: true, ingredients: ['150 g Kichererbsen (Dose, abgetropft)', '200 g gehackte Tomaten', '60 g Reis (roh)', '½ Zwiebel', '1 TL Öl', 'Paprika, Salz und Pfeffer'], steps: ['Reis nach Packungsangabe kochen.', 'Zwiebel würfeln und in wenig Öl glasig anbraten.', 'Tomaten und Kichererbsen zugeben und 10 Minuten köcheln lassen.', 'Würzen und mit dem Reis servieren.'], flexibleTip: 'Statt Reis passen Brot, Couscous oder Kartoffeln.' },
+  { meal: 'Abendessen', title: 'Ofenkartoffel mit Kräuter-Hummus', description: 'Knusprige Kartoffeln mit Hummus und frischem Rohkost-Gemüse.', prepMinutes: 30, kcal: 480, proteinG: 14, carbsG: 73, fatG: 14, isVegan: true, ingredients: ['250 g Kartoffeln', '60 g Hummus', '½ Gurke', '1 Karotte', '1 TL Öl', 'Pfeffer und Kräuter'], steps: ['Backofen auf 210 °C Ober-/Unterhitze vorheizen.', 'Kartoffeln in Spalten schneiden, mit Öl vermengen und 25 Minuten backen.', 'Gurke und Karotte in Stifte schneiden.', 'Kartoffeln mit Hummus und Rohkost servieren.'], flexibleTip: 'Die Kartoffeln lassen sich auch in der Heißluftfritteuse zubereiten.' },
+  { meal: 'Snack', title: 'Bananen-Erdnuss-Happen', description: 'Ein schneller Snack aus Banane, Erdnussmus und Haferflocken.', prepMinutes: 5, kcal: 260, proteinG: 8, carbsG: 36, fatG: 10, isVegan: true, ingredients: ['1 Banane', '1 EL Erdnussmus', '20 g Haferflocken', 'Etwas Zimt'], steps: ['Banane in dicke Scheiben schneiden.', 'Erdnussmus auf den Scheiben verteilen.', 'Haferflocken und Zimt darüberstreuen.'], flexibleTip: 'Mit Apfelspalten funktioniert es ebenfalls.' },
+];
+const veganRotationOptions: Record<string, RecipeIdea[]> = {
+  Frühstück: [
+    fallbackVeganRecipes[0],
+    { meal: 'Frühstück', title: 'Bananen-Hafer-Pancakes', description: 'Drei einfache Zutaten, ohne Ei und Milch.', prepMinutes: 12, kcal: 410, proteinG: 12, carbsG: 68, fatG: 10, isVegan: true, ingredients: ['1 reife Banane', '60 g Haferflocken', '100 ml Haferdrink', '½ TL Backpulver', '1 TL Öl für die Pfanne'], steps: ['Banane zerdrücken und mit Haferflocken, Haferdrink und Backpulver verrühren.', 'Teig 3 Minuten quellen lassen.', 'Kleine Pancakes in einer beschichteten Pfanne ausbacken.', 'Mit Obst nach Wahl servieren.'], flexibleTip: 'Ein paar TK-Beeren kurz erwärmen und dazugeben.' },
+  ],
+  Mittagessen: [
+    fallbackVeganRecipes[1],
+    { meal: 'Mittagessen', title: 'Rote-Linsen-Topf', description: 'Ein preiswerter Topf mit roten Linsen und Möhren.', prepMinutes: 22, kcal: 495, proteinG: 25, carbsG: 75, fatG: 8, isVegan: true, ingredients: ['70 g rote Linsen (trocken)', '1 Karotte', '200 g gehackte Tomaten', '250 ml Gemüsebrühe', '½ Zwiebel', 'Curry und Pfeffer'], steps: ['Zwiebel und Karotte klein schneiden.', 'Mit den Linsen, Tomaten und Brühe in einen Topf geben.', 'Etwa 15 Minuten köcheln lassen, bis die Linsen weich sind.', 'Mit Curry und Pfeffer abschmecken.'], flexibleTip: 'Mit einem Stück Brot servieren.' },
+  ],
+  Abendessen: [
+    fallbackVeganRecipes[2],
+    { meal: 'Abendessen', title: 'Knoblauch-Tomaten-Pasta', description: 'Ein schnelles Feierabendgericht mit Nudeln und Dosentomaten.', prepMinutes: 15, kcal: 535, proteinG: 17, carbsG: 91, fatG: 10, isVegan: true, ingredients: ['80 g Nudeln', '200 g gehackte Tomaten', '1 Knoblauchzehe', '½ Zwiebel', '1 TL Olivenöl', 'Oregano und Pfeffer'], steps: ['Nudeln in Salzwasser kochen.', 'Zwiebel und Knoblauch klein schneiden und in Öl anschwitzen.', 'Tomaten und Oregano zugeben und 8 Minuten köcheln lassen.', 'Mit den Nudeln vermengen und pfeffern.'], flexibleTip: 'Reste von Gemüse können direkt in der Sauce mitgaren.' },
+  ],
+};
+function getDailyVeganFeature(meal: MealType, date: string): RecipeIdea {
+  const options = veganRotationOptions[meal] ?? [fallbackVeganRecipes.find(item => item.meal === meal) ?? fallbackVeganRecipes[0]];
+  const day = Number(date.slice(-2)) || 1;
+  return { ...options[(day - 1) % options.length], featuredVegan: true, isVegan: true };
+}
+function getRecipeRotation(now: Date) {
+  const hour = now.getHours();
+  const meal: MealType = hour >= 5 && hour < 11 ? 'Frühstück' : hour >= 11 && hour < 17 ? 'Mittagessen' : 'Abendessen';
+  const nextMeal: MealType = meal === 'Frühstück' ? 'Mittagessen' : meal === 'Mittagessen' ? 'Abendessen' : 'Frühstück';
+  const next = new Date(now);
+  next.setMinutes(0, 0, 0);
+  if (meal === 'Frühstück') next.setHours(11);
+  else if (meal === 'Mittagessen') next.setHours(17);
+  else { next.setHours(5); next.setDate(next.getDate() + 1); }
+  const seconds = Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  const countdown = [hours, minutes, rest].map(value => String(value).padStart(2, '0')).join(':');
+  return { meal, nextMeal, countdown };
+}'''
+app = replace_once(app, "const pageTitles: Record<Page, string> =", vegan_catalog + "\nconst pageTitles: Record<Page, string> =", "vegan recipe catalogue")
 
 community_state_file = root / "src/lib/communityState.ts"
 community_state_file.parent.mkdir(parents=True, exist_ok=True)
