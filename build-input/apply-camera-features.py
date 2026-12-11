@@ -1297,7 +1297,7 @@ export default function FriendsHub() {
 # Build the existing authentication panel with a dedicated welcome-screen variant.
 auth_path = root / "src/components/AuthPanel.tsx"
 auth = auth_path.read_text()
-auth = replace_once(auth, "import { useEffect, useState, type FormEvent } from 'react';", "import { useEffect, useState, type FormEvent } from 'react';\\nimport { ExternalLink, Sparkles } from 'lucide-react';", "Gemini onboarding icons")
+auth = replace_once(auth, "import { useEffect, useState, type FormEvent } from 'react';", "import { useEffect, useState, type FormEvent } from 'react';\nimport { ExternalLink, Sparkles } from 'lucide-react';", "Gemini onboarding icons")
 auth = replace_once(auth, "export default function AuthPanel() {", """type AuthPanelProps = {
   variant?: 'settings' | 'welcome';
   onGuestContinue?: () => void;
