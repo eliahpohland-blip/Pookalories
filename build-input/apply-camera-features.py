@@ -1252,6 +1252,15 @@ auth_path.write_text(auth)
 
 # Extend the JSON body limit and add Gemini's multimodal photo endpoint.
 server = server_path.read_text()
+
+# Make Gemini recipe generation report vegan status and obey the optional all-vegan filter.
+server = replace_once(server, "flexibleTip: { type: 'string' },", "flexibleTip: { type: 'string' },\\n      isVegan: { type: 'boolean' },", "recipe vegan schema field")
+server = replace_once(server, "'ingredients', 'steps', 'flexibleTip'],", "'ingredients', 'steps', 'flexibleTip', 'isVegan'],", "recipe vegan schema required")
+server = replace_once(server, "  const preferences = Array.isArray(req.body?.preferences) ? req.body.preferences.slice(0, 12).map(item => String(item).slice(0, 60)) : [];", "  const preferences = Array.isArray(req.body?.preferences) ? req.body.preferences.slice(0, 12).map(item => String(item).slice(0, 60)) : [];\\n  const veganOnly = req.body?.veganOnly === true;", "recipe veganOnly request")
+server = replace_once(server, "'Halte die Antwort kompakt. Die vier Rezepte müssen klar unterschiedliche Mahlzeiten sein. Gib in flexibleTip einen einfachen Austausch an.',", "'Halte die Antwort kompakt. Die vier Rezepte müssen klar unterschiedliche Mahlzeiten sein. Gib in flexibleTip einen einfachen Austausch an.',\\n          veganOnly ? 'Alle Rezepte müssen strikt vegan sein: keine tierischen Zutaten, auch keine Milch, Eier, Honig, Butter, Käse oder tierischen Brühen.' : 'Kennzeichne jedes Rezept ehrlich mit isVegan true oder false. Wenn möglich, mische vegane und nicht-vegane Ideen.',", "recipe vegan prompt")
+server = replace_once(server, "{ calorieGoal, proteinGoalG, savedFavoriteFoods: preferences, servings: 1 }", "{ calorieGoal, proteinGoalG, savedFavoriteFoods: preferences, servings: 1, veganOnly }", "recipe vegan user context")
+server = replace_once(server, "meals.includes(item.meal) && typeof item.title === 'string'", "meals.includes(item.meal) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan) && typeof item.title === 'string'", "recipe vegan response validation")
+
 server = replace_once(server, "app.use(express.json({ limit: '20kb' }));", "app.use(express.json({ limit: '5mb' }));", "JSON body size limit")
 
 photo_route = r'''
