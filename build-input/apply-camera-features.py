@@ -2682,6 +2682,7 @@ print('Applied Pookalories 0.10.0 with mobile viewport hardening, Google AI Stud
 # 0.10.1: three-stage account and Gemini onboarding.
 # The API key remains on this device; it is never added to the cloud profile payload.
 app = app_path.read_text()
+app = replace_once(app, "Check, CheckCircle2, ChevronLeft", "Check, CheckCircle2, ShieldCheck, ChevronLeft", "Gemini onboarding shield icon")
 app = replace_once(
     app,
     "const [entryMode, setEntryMode] = useState<'checking' | 'welcome' | 'guest' | 'authenticated'>('checking');",
@@ -2784,9 +2785,10 @@ onboarding = r'''  if (entryMode === 'gemini-create') return <div className="ent
   </div>;
 
 '''
-const marker = '  return <div className="app-shell">';
-if (!app.includes(marker)) throw new Error("App shell render marker missing");
-app = app.replace(marker,onboarding+marker);
+marker = '  return <div className="app-shell">'
+if marker not in app:
+    raise SystemExit('App shell render marker missing')
+app = app.replace(marker, onboarding + marker, 1)
 app_path.write_text(app);
 
 # Remove the old inline Gemini onboarding card from the account login panel.
