@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   sanitize-history:
@@ -51,3 +52,27 @@ jobs:
           git gc --prune=now
 
           echo "Main branch history now uses project-only commit identity."
+
+      - name: Prune old workflow runs with former commit metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          keep_ids="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.[].workflow_runs[]] | sort_by(.created_at) | reverse | group_by(.name) | map(.[0].id) | .[]')"
+          all_ids="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '[.[].workflow_runs[].id] | .[]')"
+
+          for run_id in $all_ids; do
+            keep=false
+            if [ "$run_id" = "$GITHUB_RUN_ID" ]; then keep=true; fi
+            for kept_id in $keep_ids; do
+              if [ "$run_id" = "$kept_id" ]; then keep=true; break; fi
+            done
+
+            if [ "$keep" = false ]; then
+              gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"
+              echo "Deleted an obsolete workflow run."
+            fi
+          done
+
+          echo "Kept the current cleanup run and the newest run of each workflow."
