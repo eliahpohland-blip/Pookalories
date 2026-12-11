@@ -776,6 +776,40 @@ styles = r'''
  .meal-photo-preview img{width:72px;height:72px;flex-basis:72px}
 }
 @media(prefers-reduced-motion:reduce){.capture-tool-button.is-listening{animation:none}}
+
+/* First-launch login and local guest entry. */
+.entry-screen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(28px,5vh,52px);padding:clamp(22px,5vw,56px);background:radial-gradient(ellipse at 18% 18%,color-mix(in srgb,var(--purple) 13%,transparent),transparent 42%),radial-gradient(ellipse at 88% 82%,color-mix(in srgb,#ec9cb9 12%,transparent),transparent 38%),var(--bg);color:var(--text)}
+.entry-brand{display:flex;align-items:center;gap:11px;width:min(1020px,100%)}
+.entry-brand .brand-mark{width:46px;height:46px;font-size:25px}
+.entry-brand b{display:block;font-size:21px;letter-spacing:-.7px}
+.entry-brand b span{color:var(--purple)}
+.entry-brand small{display:block;font-size:8px;letter-spacing:1.05px;color:var(--muted);margin-top:3px}
+.entry-layout{width:min(1020px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,440px);align-items:center;gap:clamp(30px,6vw,82px)}
+.entry-welcome{max-width:520px}
+.entry-mascot{width:116px;height:116px;display:grid;place-items:center;border-radius:34px;background:var(--purple-soft);margin-bottom:26px;animation:entry-mascot-in .65s cubic-bezier(.2,.8,.2,1) both}
+.entry-eyebrow{font-size:10px;font-weight:900;letter-spacing:1.8px;color:var(--purple)}
+.entry-welcome h1{font-size:clamp(34px,5vw,54px);line-height:1.03;letter-spacing:-2px;margin:12px 0 16px}
+.entry-welcome>p{font-size:15px;line-height:1.75;color:var(--muted);max-width:460px;margin:0}
+.entry-benefits{display:grid;gap:14px;margin-top:30px}
+.entry-benefits>div{display:flex;align-items:center;gap:11px;color:var(--text);font-size:12px;font-weight:650}
+.entry-benefits svg{color:var(--purple)}
+.entry-auth-panel{min-width:0;width:100%;animation:entry-card-in .55s .08s cubic-bezier(.2,.8,.2,1) both}
+.entry-auth-panel .auth-card{padding:clamp(20px,3vw,30px);box-shadow:0 24px 70px rgba(39,24,71,.10);border-color:color-mix(in srgb,var(--line) 75%,var(--purple))}
+.entry-auth-panel .auth-card .card-header{align-items:flex-start}
+.entry-auth-panel .auth-card .card-header h2{font-size:21px}
+.entry-auth-panel .auth-card .settings-copy{font-size:12px;line-height:1.65}
+.entry-auth-panel .auth-tabs button{min-height:42px}
+.entry-auth-panel .auth-form input{min-height:46px}
+.entry-auth-panel .auth-form .primary-button{min-height:48px}
+.entry-auth-panel .auth-message{overflow-wrap:anywhere}
+.guest-continue-button{width:100%;min-height:46px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--text);font-size:12px;font-weight:800;transition:background .18s ease,border-color .18s ease,transform .15s ease}
+.guest-continue-button:hover{background:var(--purple-soft);border-color:var(--purple2)}
+.guest-continue-button:active{transform:scale(.985)}
+.entry-footnote{width:min(1020px,100%);margin:0;text-align:center;color:var(--muted);font-size:10px;line-height:1.6}
+@keyframes entry-mascot-in{from{opacity:0;transform:translateY(12px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes entry-card-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){.entry-screen{justify-content:flex-start;gap:26px;padding:calc(22px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom))}.entry-layout{grid-template-columns:minmax(0,1fr);gap:22px}.entry-brand{margin-bottom:3px}.entry-mascot{width:82px;height:82px;border-radius:25px;margin-bottom:16px}.entry-mascot svg{width:72px;height:72px}.entry-welcome h1{font-size:36px;margin:8px 0 10px}.entry-welcome>p{font-size:13px;line-height:1.6}.entry-benefits{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:18px}.entry-benefits>div{font-size:11px}.entry-auth-panel .auth-card{padding:18px}.entry-footnote{margin-top:auto}}
+@media(prefers-reduced-motion:reduce){.entry-mascot,.entry-auth-panel{animation:none}}
 '''
 styles_path.write_text(styles_path.read_text() + styles)
 
