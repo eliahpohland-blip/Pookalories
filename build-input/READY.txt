@@ -1,1 +1,1 @@
-Pookalories 0.8.4 login entry screen: Supabase email login, account creation and Google sign-in with a persistent local guest mode. Fix AuthPanel generator quoting and callbacks. Retain all features from 0.8.3.
+Pookalories 0.8.4 login entry screen: Supabase email login, account creation and Google sign-in, persistent local guest mode. Google OAuth PKCE and token callback branches both notify the start screen. Retain all features from 0.8.3.
