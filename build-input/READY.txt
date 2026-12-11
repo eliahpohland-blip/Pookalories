@@ -17,3 +17,5 @@ Rebuild Pookalories 0.9.9 after synchronizing the selected meal type between Dia
 Rebuild Pookalories 0.9.9 with idempotent clickable meal-row source transformation.
 
 Retry Pookalories 0.10.0 build after fixing meal row transformer.
+
+Rebuild Pookalories 0.10.6 after pinning the Android source version and Capgo native updater to 7.53.0.
