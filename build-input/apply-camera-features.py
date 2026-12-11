@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.5"
+package["version"] = "0.9.6"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -1715,9 +1715,49 @@ off_server = replace_once(
 )
 off_server_path.write_text(off_server)
 
+# Show an honest, animated indeterminate progress bar while external food data loads.
+app_path = root / "src/App.tsx"
+app = app_path.read_text()
+app = replace_once(
+    app,
+    """function EmptyState({ title, text }: { title: string; text: string }) {""",
+    """function OffLoadingIndicator({ label = 'Open Food Facts wird abgefragt …' }: { label?: string }) {
+  return <div className="off-loading" role="status" aria-live="polite">
+    <div className="off-loading-track" aria-hidden="true"><i /></div>
+    <small>{label}</small>
+  </div>;
+}
+function EmptyState({ title, text }: { title: string; text: string }) {""",
+    "Open Food Facts loading indicator component",
+)
+app = replace_once(
+    app,
+    """</button></div>{lookup?.message && <small>{lookup.message}</small>}""",
+    """</button></div>{lookup?.status === 'loading' && <OffLoadingIndicator label="Open Food Facts sucht nach dieser Zutat …"/>}{lookup?.message && <small>{lookup.message}</small>}""",
+    "diary parser Open Food Facts loading indicator",
+)
+app = replace_once(
+    app,
+    """{searching && <div className="empty">Produkte werden gesucht …</div>}""",
+    """{searching && <OffLoadingIndicator label="Open Food Facts lädt Produktdaten …"/>}""",
+    "food database search loading indicator",
+)
+app_path.write_text(app)
+
+styles_path = root / "src/styles.css"
+styles_path.write_text(styles_path.read_text() + r'''
+
+/* Clear, honest loading feedback for Open Food Facts requests. */
+.off-loading{display:grid;gap:7px;padding:10px 12px;margin:9px 0;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.off-loading small{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:10px;line-height:1.45}
+.off-loading-track{height:5px;position:relative;overflow:hidden;border-radius:99px;background:var(--surface2)}
+.off-loading-track i{display:block;width:34%;height:100%;border-radius:inherit;background:linear-gradient(90deg,transparent,var(--purple),transparent);animation:off-loading-slide 1.15s ease-in-out infinite}
+@keyframes off-loading-slide{0%{transform:translateX(-120%)}100%{transform:translateX(340%)}}
+@media(prefers-reduced-motion:reduce){.off-loading-track i{width:100%;opacity:.65;animation:none}}
+''')
 migration_source = Path(__file__).resolve().parent.parent / "supabase/migrations/20261211_community_social.sql"
 migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
 
-print('Applied Pookalories 0.9.5 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
+print('Applied Pookalories 0.9.6 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
