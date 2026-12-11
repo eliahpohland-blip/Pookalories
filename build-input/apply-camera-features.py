@@ -3486,3 +3486,331 @@ package = json.loads(package_path.read_text())
 package["version"] = "0.10.3"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
 print('Applied Pookalories 0.10.3: single ordered account restore prevents Gemini key cross-account races.')
+
+
+
+# 0.10.4: install the Capgo Capacitor Updater in manual/self-hosted mode.
+# This creates a first-party OTA layer for the WebView while keeping the
+# native app binary under the existing APK release workflow.
+package = json.loads(package_path.read_text())
+package["version"] = "0.10.4"
+deps = package.setdefault("dependencies", {})
+deps["@capgo/capacitor-updater"] = "7.53.0"
+deps["@capacitor/browser"] = "^7.0.0"
+package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
+
+capacitor_config = root / "capacitor.config.ts"
+capacitor_config.write_text("""import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'de.pookalories.app',
+  appName: 'Pookalories',
+  webDir: 'dist',
+  server: { androidScheme: 'https' },
+  plugins: {
+    CapacitorUpdater: {
+      appId: 'de.pookalories.app',
+      autoUpdate: 'off',
+      appReadyTimeout: 20000,
+      version: '0.10.4',
+      resetWhenUpdate: false,
+    },
+  },
+};
+
+export default config;
+""")
+
+# Early app-ready acknowledgement is required to let the updater safely roll
+# back a broken WebView bundle. This runs before login/onboarding gates.
+app = app_path.read_text()
+app = replace_once(
+    app,
+    "import { App as CapacitorApp } from '@capacitor/app';",
+    "import { App as CapacitorApp } from '@capacitor/app';\nimport { Capacitor } from '@capacitor/core';\nimport { CapacitorUpdater } from '@capgo/capacitor-updater';\nimport LiveUpdateManager from './components/LiveUpdateManager';",
+    "Capacitor Updater imports",
+)
+app = replace_once(
+    app,
+    """  useEffect(() => {
+    void fetch(apiUrl('/api/health'), {""",
+    """  useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorUpdater.notifyAppReady().catch(error => {
+        console.warn('Pookalories updater ready acknowledgement failed:', error);
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetch(apiUrl('/api/health'), {""",
+    "Capgo updater app-ready acknowledgement",
+)
+app = replace_once(
+    app,
+    """    {toast && <div className="toast" role="status">{toast}</div>}
+  </div>;""",
+    """    {toast && <div className="toast" role="status">{toast}</div>}
+    <LiveUpdateManager />
+  </div>;""",
+    "render Live Update Manager",
+)
+app_path.write_text(app)
+
+# Store-like update screen. OTA bundles are fetched from the Pookalories
+# GitHub Pages manifest and installed by the native Capacitor updater.
+update_component = r'''import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import { ArrowDownToLine, CheckCircle2, Download, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react';
+
+const UPDATE_MANIFEST_URL = 'https://pookalories.github.io/Pookalories/ota/latest.json';
+
+type WebRelease = {
+  version: string;
+  url: string;
+  notes?: string;
+  mandatory?: boolean;
+};
+
+type AndroidRelease = {
+  version: string;
+  minVersion?: string;
+  apkUrl?: string;
+  notes?: string;
+  mandatory?: boolean;
+};
+
+type UpdateManifest = {
+  schemaVersion: number;
+  generatedAt?: string;
+  web?: WebRelease;
+  android?: AndroidRelease;
+};
+
+type ScreenState = 'checking' | 'idle' | 'available' | 'downloading' | 'ready' | 'error' | 'native';
+
+function compareVersions(left: string, right: string): number {
+  const parse = (value: string) => value.split(/[.+-]/).slice(0, 3).map(part => Number.parseInt(part, 10) || 0);
+  const a = parse(left);
+  const b = parse(right);
+  for (let index = 0; index < 3; index += 1) {
+    if ((a[index] || 0) > (b[index] || 0)) return 1;
+    if ((a[index] || 0) < (b[index] || 0)) return -1;
+  }
+  return 0;
+}
+
+export default function LiveUpdateManager() {
+  const [manifest, setManifest] = useState<UpdateManifest | null>(null);
+  const [state, setState] = useState<ScreenState>('checking');
+  const [appVersion, setAppVersion] = useState('0.0.0');
+  const [currentWebVersion, setCurrentWebVersion] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [dismissedVersion, setDismissedVersion] = useState('');
+  const listenerRef = useRef<{ remove: () => Promise<void> } | null>(null);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) {
+      setState('idle');
+      return;
+    }
+    let active = true;
+
+    const checkForUpdates = async () => {
+      try {
+        const [appInfo, bundleInfo, response] = await Promise.all([
+          App.getInfo(),
+          CapacitorUpdater.current(),
+          fetch(UPDATE_MANIFEST_URL, { cache: 'no-store', headers: { Accept: 'application/json' } }),
+        ]);
+        if (!active) return;
+        setAppVersion(appInfo.version || '0.0.0');
+        setCurrentWebVersion(bundleInfo.bundle.version || 'built-in');
+        if (!response.ok) throw new Error('Der Update-Server antwortet gerade nicht.');
+        const data = await response.json() as UpdateManifest;
+        if (data.schemaVersion !== 1) throw new Error('Das Update-Manifest hat ein unbekanntes Format.');
+        setManifest(data);
+
+        const native = data.android;
+        const nativeIsNewer = Boolean(
+          native?.version &&
+          native.apkUrl &&
+          compareVersions(native.version, appInfo.version || '0.0.0') > 0
+        );
+        const nativeIsRequired = Boolean(
+          native?.minVersion &&
+          compareVersions(appInfo.version || '0.0.0', native.minVersion) < 0
+        );
+        if (nativeIsNewer) {
+          setState('native');
+          return;
+        }
+
+        const web = data.web;
+        if (web?.version && web.url && web.version !== (bundleInfo.bundle.version || '')) {
+          setState('available');
+          return;
+        }
+        if (nativeIsRequired) {
+          setErrorMessage('Diese App-Version wird nicht mehr unterstützt. Bitte aktualisiere Pookalories.');
+          setState('native');
+          return;
+        }
+        setState('idle');
+      } catch (error) {
+        if (!active) return;
+        // Update checks are best effort. A temporary outage must never block
+        // access to the user's diary or the normal app startup.
+        console.warn('Pookalories update check skipped:', error);
+        setState('idle');
+      }
+    };
+
+    void checkForUpdates();
+    return () => {
+      active = false;
+      const listener = listenerRef.current;
+      listenerRef.current = null;
+      if (listener) void listener.remove().catch(() => undefined);
+    };
+  }, []);
+
+  const webRelease = manifest?.web;
+  const nativeRelease = manifest?.android;
+  const isMandatory = state === 'native' && Boolean(nativeRelease?.mandatory || nativeRelease?.minVersion);
+
+  async function installWebUpdate() {
+    if (!webRelease?.url || !webRelease.version || state === 'downloading') return;
+    setErrorMessage('');
+    setProgress(0);
+    setState('downloading');
+    try {
+      listenerRef.current = await CapacitorUpdater.addListener('download', event => {
+        setProgress(Math.max(0, Math.min(100, Math.round(Number(event.percent) || 0))));
+      });
+      const bundle = await CapacitorUpdater.download({
+        url: webRelease.url,
+        version: webRelease.version,
+      });
+      await CapacitorUpdater.set({ id: bundle.id });
+      setProgress(100);
+      setState('ready');
+      await listenerRef.current?.remove().catch(() => undefined);
+      listenerRef.current = null;
+      await CapacitorUpdater.reload();
+    } catch (error) {
+      await listenerRef.current?.remove().catch(() => undefined);
+      listenerRef.current = null;
+      setErrorMessage(error instanceof Error ? error.message : 'Das Update konnte nicht installiert werden.');
+      setState('error');
+    }
+  }
+
+  async function openAndroidUpdate() {
+    if (!nativeRelease?.apkUrl) return;
+    try {
+      await Browser.open({ url: nativeRelease.apkUrl });
+    } catch {
+      window.open(nativeRelease.apkUrl, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  if (!Capacitor.isNativePlatform() || state === 'checking' || state === 'idle') return null;
+  if (state === 'ready') {
+    return <div className="pookalories-update-backdrop">
+      <section className="pookalories-update-dialog" role="status">
+        <div className="pookalories-update-icon success"><CheckCircle2 size={29}/></div>
+        <span className="pookalories-update-kicker">POOKALORIES UPDATE</span>
+        <h2>Update wird gestartet</h2>
+        <p>Die neue Version ist installiert. Pookalories startet gleich mit den aktuellen Änderungen.</p>
+      </section>
+    </div>;
+  }
+
+  return <div className="pookalories-update-backdrop">
+    <section className="pookalories-update-dialog" role="dialog" aria-modal="true" aria-labelledby="pookalories-update-title">
+      <div className="pookalories-update-topline">
+        <div className="pookalories-update-brand"><span className="pookalories-update-brand-mark">p.</span><span>Pookalories</span></div>
+        {!isMandatory && <button className="pookalories-update-close" type="button" onClick={() => setState('idle')} aria-label="Schließen"><X size={18}/></button>}
+      </div>
+      <div className="pookalories-update-icon">
+        {state === 'native' ? <Smartphone size={30}/> : state === 'error' ? <RefreshCw size={28}/> : <ArrowDownToLine size={30}/>}
+      </div>
+      <span className="pookalories-update-kicker">{state === 'native' ? 'ANDROID-UPDATE' : 'LIVE UPDATE'}</span>
+      <h2 id="pookalories-update-title">
+        {state === 'native' ? 'Ein App-Update ist verfügbar' : state === 'error' ? 'Update fehlgeschlagen' : 'Pookalories erhält ein Update'}
+      </h2>
+      <p>
+        {state === 'native'
+          ? 'Eine neue Android-Version steht bereit. Der Android-Installer übernimmt die Aktualisierung deiner bestehenden App.'
+          : state === 'error'
+            ? errorMessage
+            : 'Neue Verbesserungen und Funktionen werden direkt in deine App geladen. Du musst keine neue APK installieren.'}
+      </p>
+      <div className="pookalories-update-version">
+        <div><span>Installierte Version</span><b>{state === 'native' ? appVersion : currentWebVersion || appVersion}</b></div>
+        <div><span>Neue Version</span><b>{state === 'native' ? nativeRelease?.version : webRelease?.version}</b></div>
+      </div>
+      {(state === 'native' ? nativeRelease?.notes : webRelease?.notes) && <div className="pookalories-update-notes">
+        <b>Was ist neu?</b>
+        <p>{state === 'native' ? nativeRelease?.notes : webRelease?.notes}</p>
+      </div>}
+      {state === 'downloading' && <div className="pookalories-update-progress">
+        <div><i style={{ width: progress + '%' }}/></div><span>{progress > 0 ? progress + '%' : 'Download wird vorbereitet …'}</span>
+      </div>}
+      {state === 'native' ? <button className="pookalories-update-primary" type="button" onClick={() => void openAndroidUpdate()} disabled={!nativeRelease?.apkUrl}>
+        <Download size={17}/> Android-Update herunterladen
+      </button> : <button className="pookalories-update-primary" type="button" onClick={() => void installWebUpdate()} disabled={state === 'downloading'}>
+        {state === 'downloading' ? <><RefreshCw className="update-spin" size={17}/> Wird heruntergeladen …</> : <><Download size={17}/> Jetzt aktualisieren</>}
+      </button>}
+      {state === 'error' && <button className="pookalories-update-secondary" type="button" onClick={() => setState('available')}>Erneut versuchen</button>}
+      {state !== 'native' && state !== 'error' && <div className="pookalories-update-safe"><ShieldCheck size={14}/> Deine getrackten Daten und dein Konto bleiben erhalten.</div>}
+      {state === 'native' && <small className="pookalories-update-installer-note">Nach dem Download bitte im Android-Installationsfenster auf „Aktualisieren“ tippen.</small>}
+    </section>
+  </div>;
+}
+'''
+(root / "src/components/LiveUpdateManager.tsx").write_text(update_component)
+
+styles_path.write_text(styles_path.read_text() + r'''
+/* 0.10.4: native OTA updater and Play-Store-inspired update dialog. */
+.pookalories-update-backdrop{position:fixed;inset:0;z-index:11000;display:grid;place-items:center;padding:18px;background:rgba(15,13,22,.68);backdrop-filter:blur(7px);animation:pookalories-update-fade .18s ease-out}
+.pookalories-update-dialog{width:min(440px,100%);max-height:min(760px,calc(100dvh - 28px));overflow:auto;display:grid;justify-items:center;gap:12px;padding:24px;border:1px solid var(--line);border-radius:25px;background:var(--surface);color:var(--text);box-shadow:0 28px 90px rgba(0,0,0,.32);text-align:center;animation:pookalories-update-rise .22s ease-out}
+.pookalories-update-topline{width:100%;display:flex;align-items:center;justify-content:space-between}
+.pookalories-update-brand{display:flex;align-items:center;gap:9px;font-weight:850;font-size:13px}
+.pookalories-update-brand-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,#a78bfa,#7c4de0);color:#fff;font-size:16px}
+.pookalories-update-close{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--muted)}
+.pookalories-update-icon{width:66px;height:66px;margin-top:8px;display:grid;place-items:center;border-radius:22px;background:var(--purple-soft);color:var(--purple)}
+.pookalories-update-icon.success{background:#e5f7ed;color:#16804b}
+.pookalories-update-kicker{font-size:9px;font-weight:900;letter-spacing:1.55px;color:var(--purple)}
+.pookalories-update-dialog h2{margin:0;font-size:23px;line-height:1.18;letter-spacing:-.7px}
+.pookalories-update-dialog>p{max-width:350px;margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+.pookalories-update-version{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--bg);text-align:left}
+.pookalories-update-version>div{display:grid;gap:5px;min-width:0}
+.pookalories-update-version span{font-size:9px;color:var(--muted)}
+.pookalories-update-version b{font-size:12px;overflow-wrap:anywhere}
+.pookalories-update-notes{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;text-align:left}
+.pookalories-update-notes>b{font-size:10px}
+.pookalories-update-notes p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.55;white-space:pre-wrap}
+.pookalories-update-primary{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:14px;background:var(--purple);color:white;font-weight:800;font-size:12px;box-shadow:0 8px 20px color-mix(in srgb,var(--purple) 25%,transparent)}
+.pookalories-update-primary:disabled{opacity:.55}
+.pookalories-update-secondary{width:100%;min-height:40px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--text);font-size:11px;font-weight:750}
+.pookalories-update-progress{width:100%;display:grid;gap:7px}
+.pookalories-update-progress>div{height:7px;overflow:hidden;border-radius:20px;background:var(--surface2)}
+.pookalories-update-progress>div>i{display:block;height:100%;border-radius:20px;background:var(--purple);transition:width .18s ease}
+.pookalories-update-progress>span{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pookalories-update-safe{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:9px}
+.pookalories-update-installer-note{color:var(--muted);font-size:9px;line-height:1.5}
+.update-spin{animation:pookalories-update-rotate .9s linear infinite}
+@keyframes pookalories-update-fade{from{opacity:0}to{opacity:1}}
+@keyframes pookalories-update-rise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes pookalories-update-rotate{to{transform:rotate(360deg)}}
+@media(max-width:480px){.pookalories-update-dialog{padding:19px;border-radius:21px;gap:10px}.pookalories-update-dialog h2{font-size:21px}.pookalories-update-version{padding:10px}}
+@media(prefers-reduced-motion:reduce){.pookalories-update-backdrop,.pookalories-update-dialog,.update-spin{animation:none}.pookalories-update-progress>div>i{transition:none}}
+''')
+
+print('Applied Pookalories 0.10.4: Capacitor 7-compatible live-update engine, safe app-ready acknowledgement and update screen.')
