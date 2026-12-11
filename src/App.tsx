@@ -52,12 +52,17 @@ const fallbackRecipes: RecipeIdea[] = [
   { meal: 'Mittagessen', title: 'Hähnchen-Reis-Bowl', description: 'Eine sättigende Bowl mit Gemüse und Joghurt-Kräuter-Dip.', prepMinutes: 25, kcal: 620, proteinG: 43, carbsG: 72, fatG: 16, ingredients: ['150 g Hähnchenbrust', '75 g Reis (roh)', '150 g Paprika und Gurke', '80 g Joghurt natur', '1 TL Olivenöl', 'Kräuter, Salz und Pfeffer'], steps: ['Reis nach Packungsangabe kochen.', 'Hähnchen würzen und in wenig Öl durchbraten.', 'Gemüse klein schneiden.', 'Joghurt mit Kräutern verrühren und alles in einer Bowl anrichten.'], flexibleTip: 'Für eine vegetarische Variante Kichererbsen oder Tofu verwenden.' },
   { meal: 'Abendessen', title: 'Schnelle Gemüse-Bohnen-Pfanne', description: 'Warme Pfanne mit Bohnen, Tomaten und etwas Feta.', prepMinutes: 20, kcal: 510, proteinG: 25, carbsG: 48, fatG: 20, ingredients: ['150 g Kidneybohnen (abgetropft)', '200 g gehackte Tomaten', '1 kleine Zucchini', '½ Zwiebel', '40 g Feta', '1 TL Olivenöl', 'Paprika und Oregano'], steps: ['Zwiebel und Zucchini klein schneiden.', 'Gemüse in Olivenöl kurz anbraten.', 'Tomaten und Bohnen zugeben und 10 Minuten köcheln lassen.', 'Würzen und mit Feta bestreuen.'], flexibleTip: 'Mit Vollkornbrot servieren oder Feta durch eine pflanzliche Alternative ersetzen.' },
   { meal: 'Snack', title: 'Hüttenkäse-Knäckebrot', description: 'Herzhafter Snack mit Hüttenkäse, Tomate und Schnittlauch.', prepMinutes: 5, kcal: 235, proteinG: 20, carbsG: 24, fatG: 7, ingredients: ['150 g Hüttenkäse', '2 Scheiben Knäckebrot', '1 Tomate', 'Schnittlauch', 'Pfeffer'], steps: ['Tomate würfeln.', 'Hüttenkäse mit Tomate und Schnittlauch verrühren.', 'Auf Knäckebrot verteilen und pfeffern.'], flexibleTip: 'Statt Knäckebrot passen auch Vollkorntoast oder Gurkenscheiben.' },
+  { meal: 'Mittagessen', title: 'Mediterrane Thunfisch-Kartoffel-Bowl', description: 'Eine sättigende Bowl mit Kartoffeln, Thunfisch und knackigem Gemüse.', prepMinutes: 20, kcal: 470, proteinG: 32, carbsG: 48, fatG: 14, ingredients: ['200 g Kartoffeln', '1 kleine Dose Thunfisch im eigenen Saft', '½ Gurke', '1 Tomate', '2 EL Joghurt', 'Zitronensaft und Kräuter'], steps: ['Kartoffeln würfeln und in Salzwasser garen.', 'Gurke und Tomate klein schneiden.', 'Joghurt mit Zitronensaft und Kräutern verrühren.', 'Kartoffeln mit Thunfisch und Gemüse anrichten und den Dip dazugeben.'], flexibleTip: 'Für eine vegetarische Variante weiße Bohnen statt Thunfisch verwenden.' },
+  { meal: 'Snack', title: 'Beeren-Quark-Becher', description: 'Ein schneller, proteinreicher Snack mit frischen oder tiefgekühlten Beeren.', prepMinutes: 5, kcal: 245, proteinG: 26, carbsG: 24, fatG: 5, ingredients: ['200 g Magerquark', '100 g Beeren', '1 TL Honig', '10 g Haferflocken', 'Etwas Wasser oder Milch'], steps: ['Quark mit etwas Wasser oder Milch cremig rühren.', 'Beeren unterheben oder darauf verteilen.', 'Mit Haferflocken und etwas Honig toppen.'], flexibleTip: 'Mit Sojaquark und Ahornsirup wird daraus eine vegane Variante.' },
 ];
 const fallbackVeganRecipes: RecipeIdea[] = [
   { meal: 'Frühstück', title: 'Apfel-Zimt-Porridge', description: 'Warmes Hafer-Porridge mit Apfel und Zimt – mit Wasser oder Pflanzendrink.', prepMinutes: 8, kcal: 390, proteinG: 11, carbsG: 67, fatG: 9, isVegan: true, ingredients: ['60 g Haferflocken', '200 ml Haferdrink oder Wasser', '1 kleiner Apfel', '1 TL Erdnussmus', 'Zimt'], steps: ['Haferflocken mit Haferdrink oder Wasser in einem Topf erwärmen.', 'Apfel würfeln und die Hälfte kurz mitköcheln lassen.', 'Porridge in eine Schüssel geben.', 'Mit restlichem Apfel, Erdnussmus und Zimt toppen.'], flexibleTip: 'Funktioniert auch mit Banane oder Birne.' },
   { meal: 'Mittagessen', title: 'Kichererbsen-Tomaten-Pfanne', description: 'Ein günstiges Vorratsgericht aus Kichererbsen, Tomaten und Reis.', prepMinutes: 18, kcal: 520, proteinG: 18, carbsG: 82, fatG: 11, isVegan: true, ingredients: ['150 g Kichererbsen (Dose, abgetropft)', '200 g gehackte Tomaten', '60 g Reis (roh)', '½ Zwiebel', '1 TL Öl', 'Paprika, Salz und Pfeffer'], steps: ['Reis nach Packungsangabe kochen.', 'Zwiebel würfeln und in wenig Öl glasig anbraten.', 'Tomaten und Kichererbsen zugeben und 10 Minuten köcheln lassen.', 'Würzen und mit dem Reis servieren.'], flexibleTip: 'Statt Reis passen Brot, Couscous oder Kartoffeln.' },
   { meal: 'Abendessen', title: 'Ofenkartoffel mit Kräuter-Hummus', description: 'Knusprige Kartoffeln mit Hummus und frischem Rohkost-Gemüse.', prepMinutes: 30, kcal: 480, proteinG: 14, carbsG: 73, fatG: 14, isVegan: true, ingredients: ['250 g Kartoffeln', '60 g Hummus', '½ Gurke', '1 Karotte', '1 TL Öl', 'Pfeffer und Kräuter'], steps: ['Backofen auf 210 °C Ober-/Unterhitze vorheizen.', 'Kartoffeln in Spalten schneiden, mit Öl vermengen und 25 Minuten backen.', 'Gurke und Karotte in Stifte schneiden.', 'Kartoffeln mit Hummus und Rohkost servieren.'], flexibleTip: 'Die Kartoffeln lassen sich auch in der Heißluftfritteuse zubereiten.' },
   { meal: 'Snack', title: 'Bananen-Erdnuss-Happen', description: 'Ein schneller Snack aus Banane, Erdnussmus und Haferflocken.', prepMinutes: 5, kcal: 260, proteinG: 8, carbsG: 36, fatG: 10, isVegan: true, ingredients: ['1 Banane', '1 EL Erdnussmus', '20 g Haferflocken', 'Etwas Zimt'], steps: ['Banane in dicke Scheiben schneiden.', 'Erdnussmus auf den Scheiben verteilen.', 'Haferflocken und Zimt darüberstreuen.'], flexibleTip: 'Mit Apfelspalten funktioniert es ebenfalls.' },
+  { meal: 'Frühstück', title: 'Tofu-Rührei auf Vollkornbrot', description: 'Würziges Tofu-Rührei mit Tomaten und Schnittlauch.', prepMinutes: 12, kcal: 340, proteinG: 22, carbsG: 34, fatG: 13, isVegan: true, ingredients: ['120 g Naturtofu', '2 Scheiben Vollkornbrot', '1 Tomate', '1 TL Öl', 'Kurkuma, Salz und Schnittlauch'], steps: ['Tofu mit einer Gabel zerbröseln.', 'Tofu mit Kurkuma und Salz in wenig Öl anbraten.', 'Tomate würfeln und kurz mit erwärmen.', 'Mit Schnittlauch auf Vollkornbrot servieren.'], flexibleTip: 'Mit Paprikapulver oder frischen Kräutern variieren.' },
+  { meal: 'Abendessen', title: 'Linsen-Bolognese mit Vollkornnudeln', description: 'Eine herzhafte pflanzliche Pasta mit roten Linsen und Tomaten.', prepMinutes: 25, kcal: 560, proteinG: 25, carbsG: 91, fatG: 10, isVegan: true, ingredients: ['70 g rote Linsen', '80 g Vollkornnudeln', '200 g gehackte Tomaten', '½ Zwiebel', '1 Karotte', 'Oregano und Pfeffer'], steps: ['Nudeln nach Packungsangabe kochen.', 'Zwiebel und Karotte fein würfeln.', 'Linsen, Gemüse und Tomaten mit etwas Wasser 15 Minuten köcheln lassen.', 'Würzen und mit den Nudeln servieren.'], flexibleTip: 'Mit etwas Hefeflocken bekommt die Sauce eine käsige Note.' },
+  { meal: 'Snack', title: 'Sojajoghurt-Beeren-Bowl', description: 'Cremiger Sojajoghurt mit Beeren und knusprigen Haferflocken.', prepMinutes: 4, kcal: 230, proteinG: 12, carbsG: 31, fatG: 6, isVegan: true, ingredients: ['200 g Sojajoghurt natur', '100 g Beeren', '20 g Haferflocken', '1 TL Chiasamen'], steps: ['Sojajoghurt in eine Schüssel geben.', 'Beeren darauf verteilen.', 'Haferflocken und Chiasamen darüberstreuen.'], flexibleTip: 'Für mehr Süße eine halbe Banane dazugeben.' },
 ];
 const veganRotationOptions: Record<string, RecipeIdea[]> = {
   Frühstück: [
@@ -263,8 +268,13 @@ function App() {
   const visibleRecipeIdeas = recipeIdeas.length ? recipeIdeas : (veganOnly ? fallbackVeganRecipes : fallbackRecipes);
   const rotation = getRecipeRotation(clockNow);
   const veganFeature = getDailyVeganFeature(rotation.meal, today());
-  const activeRecipeIdeas = visibleRecipeIdeas.filter(item => item.meal === rotation.meal && (!veganOnly || item.isVegan));
-  const recipesForPage = [...activeRecipeIdeas.filter(item => item.title !== veganFeature.title), veganFeature];
+  const recipeCandidates = [
+    ...visibleRecipeIdeas.filter(item => !veganOnly || item.isVegan),
+    ...(veganOnly ? fallbackVeganRecipes : fallbackRecipes),
+  ];
+  const uniqueRecipeCandidates = [...new Map(recipeCandidates.map(item => [item.title.trim().toLocaleLowerCase(), item])).values()];
+  const recipeSuggestions = uniqueRecipeCandidates.filter(item => item.title !== veganFeature.title).slice(0, 6);
+  const recipesForPage = [...recipeSuggestions, veganFeature];
 
   async function refreshSavedFoods() {
     setSavedFoods(await getSavedFoods());
@@ -464,13 +474,13 @@ function App() {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached) as RecipeIdea[];
-          if (Array.isArray(parsed) && parsed.length === 4 && mealTypes.every(type => parsed.some(item => item.meal === type))) { setRecipeIdeas(parsed); return; }
+          if (Array.isArray(parsed) && parsed.length === 6 && new Set(parsed.map(item => String(item.title || '').trim().toLowerCase())).size === 6 && mealTypes.every(type => parsed.some(item => item.meal === type))) { setRecipeIdeas(parsed); return; }
         }
       } catch { /* Beschädigter Cache wird ignoriert und neu geladen. */ }
     }
     if (!getAiApiKey()) {
       setRecipeIdeas(veganOnly ? fallbackVeganRecipes : fallbackRecipes);
-      setRecipeError('Pookie zeigt dir vier Basisrezepte. Mit einem Gemini-Key kannst du zusätzlich persönliche Rezeptideen generieren.');
+      setRecipeError('Pookie zeigt dir Basisrezepte und eine zusätzliche vegane Tagesidee. Mit einem Gemini-Key kannst du sechs persönliche Rezeptideen generieren.');
       return;
     }
     setRecipeLoading(true); setRecipeError('');
@@ -483,13 +493,13 @@ function App() {
           preferences: savedFoods.filter(food => food.isFavorite).slice(0, 8).map(food => food.name),
           veganOnly,
         }),
-        signal: AbortSignal.timeout(18000),
+        signal: AbortSignal.timeout(30000),
       });
       const data = await response.json() as { recipes?: RecipeIdea[]; error?: string };
       if (!response.ok) throw new Error(data.error || 'Rezeptideen sind gerade nicht verfügbar.');
       const validMeals = new Set<MealType>(mealTypes);
-      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 4) : [];
-      if (valid.length !== 4) throw new Error('Die KI hat nicht alle vier Rezeptideen vollständig zurückgegeben.');
+      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 6) : [];
+      if (valid.length !== 6 || new Set(valid.map(item => String(item.title).trim().toLowerCase())).size !== 6 || !mealTypes.every(type => valid.some(item => item.meal === type))) throw new Error('Die KI hat nicht alle sechs Rezeptideen vollständig zurückgegeben.');
       setRecipeIdeas(valid);
       try { localStorage.setItem(cacheKey, JSON.stringify(valid)); } catch { /* Rezeptideen bleiben im React-State verfügbar. */ }
     } catch (error) {
@@ -1361,8 +1371,8 @@ function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, o
       <label className="vegan-switch"><input type="checkbox" checked={veganOnly} onChange={event => onVeganOnlyChange(event.target.checked)}/><span className="vegan-switch-track"/><b>Nur vegane Rezepte</b></label>
       <button className="primary-button" onClick={onRefresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spin-icon' : ''}/>{loading ? 'Neue Ideen …' : 'Neue Ideen'}</button>
     </div>
-    <p className="recipes-rotation-note">Ein einfaches veganes Haushaltsgericht ist in jeder Tagesrotation dabei. Öffne ein Rezept für genaue Zutatenmengen und die Schritt-für-Schritt-Anleitung.</p>
-    {loading && <div className="recipe-loading" role="status"><Sparkles size={16}/> Pookie erstellt passendere Ideen. Die vier Basisrezepte bleiben währenddessen verfügbar …</div>}
+    <p className="recipes-rotation-note">Du bekommst sieben Vorschläge für unterschiedliche Tageszeiten. Eine vegane Haushaltsidee ist zusätzlich als Tageshighlight hervorgehoben.</p>
+    {loading && <div className="recipe-loading" role="status"><Sparkles size={16}/> Pookie stellt sieben Rezeptideen zusammen. Die Basisvorschläge bleiben währenddessen verfügbar …</div>}
     {error && <div className="recipe-error"><span>{error}</span><button className="text-action" onClick={onRefresh}>Erneut versuchen</button></div>}
     <div className="recipe-grid">{recipes.map(recipe => { const isOpen = expanded.includes(recipe.title); return <section className={'card recipe-card' + (recipe.featuredVegan ? ' recipe-vegan-feature' : '')} key={recipe.title}>
       <div className="recipe-card-top"><span className="recipe-meal-tag">{recipe.featuredVegan ? 'VEGANE HAUSHALTS-IDEE' : recipe.meal}</span><span className="recipe-time"><Clock3 size={13}/> {recipe.prepMinutes} Min.</span></div>
@@ -1372,7 +1382,7 @@ function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, o
       {isOpen && <div className="recipe-details"><div><b>Zutaten</b><ul>{recipe.ingredients.map((item, index) => <li key={`${recipe.meal}-i-${index}`}>{item}</li>)}</ul></div><div><b>So geht’s</b><ol>{recipe.steps.map((item, index) => <li key={`${recipe.meal}-s-${index}`}>{item}</li>)}</ol></div><p className="recipe-flex-tip"><Sparkles size={14}/>{recipe.flexibleTip}</p></div>}
       <button className="primary-button recipe-use-button" onClick={() => onUse(recipe)}><Plus size={15}/> Als Mahlzeit übernehmen</button>
     </section>; })}</div>
-    {!loading && !recipes.length && !error && <section className="card"><EmptyState title="Noch keine Rezeptideen" text="Lass Pookie vier Vorschläge zusammenstellen."/><button className="primary-button" onClick={onRefresh}>Rezeptideen erstellen</button></section>}
+    {!loading && !recipes.length && !error && <section className="card"><EmptyState title="Noch keine Rezeptideen" text="Lass Pookie sieben Vorschläge zusammenstellen."/><button className="primary-button" onClick={onRefresh}>Rezeptideen erstellen</button></section>}
     <p className="source-note">Nährwerte sind KI-basierte Orientierungswerte. Wenn du ein Rezept übernimmst, analysiert Pookie die Zutaten noch einmal für dein Tagebuch. Prüfe Mengen und Zutaten vor dem Speichern.</p>
   </div>;
 }
