@@ -421,7 +421,6 @@ app = replace_once(app, """    const entry: DiaryEntry = {
     const entry: DiaryEntry = {
       id: uid(), date: selectedDate, meal, foodName: description, foodSource: 'custom',
 """, "photo meal description")
-app = replace_once(app, "confidenceNote: 'Orientierungswert aus Lebensmittelerkennung und typischen Portionsannahmen – keine gemessene Trefferquote.',\n      components: mealEstimate.components,", "confidenceNote: 'Orientierungswert aus Lebensmittelerkennung und typischen Portionsannahmen – keine gemessene Trefferquote.',\n      components: mealEstimate.components,", "keep estimate confidence note")
 app = replace_once(app, "createdAt: new Date().toISOString(), entryType: 'estimated-meal', inputDescription: mealDescription.trim(),", "createdAt: new Date().toISOString(), entryType: 'estimated-meal', inputDescription: description,", "photo meal input description")
 
 # Extend DiaryPage props and mount the new controls.
