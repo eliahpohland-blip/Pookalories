@@ -3311,6 +3311,12 @@ app = replace_once(
 )
 app = replace_once(
     app,
+    '<form className="gemini-key-form" onSubmit={event => {',
+    '<form className="gemini-key-form" onSubmit={async event => {',
+    "async Gemini key form submit",
+)
+app = replace_once(
+    app,
     "  if (entryMode === 'gemini-create') return <div className=\"entry-screen gemini-onboarding-screen\">",
     """  if (entryMode === 'account-setup-error') return <div className="entry-screen gemini-onboarding-screen">
     <div className="entry-brand"><div className="brand-mark">p.</div><div><b>Pooka<span>lories</span></b><small>YOUR HEALTH COMPANION</small></div></div>
