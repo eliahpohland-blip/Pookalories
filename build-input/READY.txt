@@ -8,3 +8,4 @@ Overhaul friend requests with outgoing request management, friend removal and a 
 Rebuild Pookalories 0.9.8 after fixing the wardrobe patch script formatting.
 Rebuild Pookalories 0.9.8 after adding the missing friend hardening migration to main.
 Rebuild Pookalories 0.9.8 after correcting Three.js dependencies.
+Rebuild Pookalories 0.9.8 after adding @types/three for TypeScript.
