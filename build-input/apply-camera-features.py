@@ -3512,7 +3512,7 @@ const config: CapacitorConfig = {
       appId: 'de.pookalories.app',
       autoUpdate: 'off',
       appReadyTimeout: 20000,
-      version: '0.10.5',
+      version: '0.10.6',
       resetWhenUpdate: false,
     },
   },
@@ -3856,7 +3856,7 @@ print('Applied Pookalories 0.10.4: Capacitor 7-compatible live-update engine, sa
 
 # 0.10.5: Pookie mascot branding for Android launcher and PWA.
 package = json.loads(package_path.read_text())
-package["version"] = "0.10.5"
+package["version"] = "0.10.6"
 package.setdefault("devDependencies", {})["@capacitor/assets"] = "^4.0.0"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
 
