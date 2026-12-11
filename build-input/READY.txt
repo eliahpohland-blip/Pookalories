@@ -1,1 +1,1 @@
-Pookalories 0.7.4 verified archive; compatible Health Connect API; Android minSdk 26; publish Web and APK.
+Pookalories 0.7.4 verified archive; Health Connect Capacitor 7 API and Android minSdk 26 configured. Publish Web and APK.
