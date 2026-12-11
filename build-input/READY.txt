@@ -6,3 +6,4 @@ Prewarm Render /api/health on app startup and extend Open Food Facts client dead
 Add interactive Three.js Pookie wardrobe with 360-degree drag rotation, cosmetic slots for head, face, outfits and effects, and free level-based reward cosmetics.
 Overhaul friend requests with outgoing request management, friend removal and a narrowly scoped accept RPC. Apply supabase/migrations/20261211_community_social_hardening.sql in Supabase before using the updated friend system.
 Rebuild Pookalories 0.9.8 after fixing the wardrobe patch script formatting.
+Rebuild Pookalories 0.9.8 after adding the missing friend hardening migration to main.
