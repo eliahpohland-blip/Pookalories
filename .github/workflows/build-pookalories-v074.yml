@@ -1,0 +1,160 @@
+name: Build and publish Pookalories 0.7.4
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'build-input/READY.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pookalories-0-7-4-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Pookalories source
+        uses: actions/checkout@v4
+
+      - name: Reconstruct Pookalories 0.7.4 source
+        run: |
+          set -euo pipefail
+          cat build-input/part-*.b64 > /tmp/pookalories-0.7.4.tar.xz.b64
+          base64 --decode /tmp/pookalories-0.7.4.tar.xz.b64 > /tmp/pookalories-0.7.4.tar.xz
+          mkdir -p pookalories-app
+          tar -xJf /tmp/pookalories-0.7.4.tar.xz -C pookalories-app
+          test -f pookalories-app/package.json
+          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.7.4') process.exit(1); console.log('Building Pookalories '+p.version)"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        working-directory: pookalories-app
+        run: npm install --no-audit --no-fund
+
+      - name: Run parser and fitness tests
+        working-directory: pookalories-app
+        run: npm run test:meal-parser
+
+      - name: Build web app for Android container
+        working-directory: pookalories-app
+        run: npm run build
+
+      - name: Generate Android project
+        working-directory: pookalories-app
+        run: npx cap add android
+
+      - name: Set Android app version and register OAuth deep link
+        working-directory: pookalories-app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+
+          gradle = Path('android/app/build.gradle')
+          text = gradle.read_text()
+          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 704', text, count=1)
+          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.7.4"', text, count=1)
+          if not code_count or not name_count:
+              raise SystemExit('Could not set Android versionCode/versionName')
+          gradle.write_text(text)
+
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          android = '{http://schemas.android.com/apk/res/android}'
+          tree = ET.parse(path)
+          root = tree.getroot()
+          target = None
+          for activity in root.iter('activity'):
+              for intent_filter in activity.findall('intent-filter'):
+                  actions = [node.get(android + 'name') for node in intent_filter.findall('action')]
+                  categories = [node.get(android + 'name') for node in intent_filter.findall('category')]
+                  if 'android.intent.action.MAIN' in actions and 'android.intent.category.LAUNCHER' in categories:
+                      target = activity
+                      break
+              if target is not None:
+                  break
+          if target is None:
+              raise SystemExit('Android launcher activity not found')
+          already = any(
+              data.get(android + 'scheme') == 'pookalories'
+              and data.get(android + 'host') == 'auth'
+              and data.get(android + 'path') == '/callback'
+              for intent_filter in target.findall('intent-filter')
+              for data in intent_filter.findall('data')
+          )
+          if not already:
+              intent_filter = ET.SubElement(target, 'intent-filter')
+              ET.SubElement(intent_filter, 'action', {android + 'name': 'android.intent.action.VIEW'})
+              ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.DEFAULT'})
+              ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.BROWSABLE'})
+              ET.SubElement(intent_filter, 'data', {android + 'scheme': 'pookalories', android + 'host': 'auth', android + 'path': '/callback'})
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print('Android version set to 0.7.4; OAuth deep link registered')
+          PY
+
+      - name: Sync Capacitor and Health Connect plugin
+        working-directory: pookalories-app
+        run: npx cap sync android
+
+      - name: Build Android APK
+        working-directory: pookalories-app/android
+        run: ./gradlew assembleDebug
+
+      - name: Build browser version for GitHub Pages
+        working-directory: pookalories-app
+        run: npm run build -- --base=/Pookalories/
+
+      - name: Publish browser version
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: \${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: pookalories-app/dist
+          force_orphan: true
+
+      - name: Publish backend source to Render branch
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd pookalories-app
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b render-deploy
+          git add -A
+          git commit -m "Deploy Pookalories 0.7.4 backend source"
+          git remote add origin "https://x-access-token:\${GITHUB_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git"
+          git push --force origin render-deploy
+
+      - name: Upload installable Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pookalories-0.7.4-Android-APK
+          path: pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pookalories-0.7.4-Web-Build
+          path: pookalories-app/dist
+          if-no-files-found: error
+          retention-days: 30
