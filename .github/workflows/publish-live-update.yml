@@ -1,0 +1,124 @@
+name: Publish Pookalories Live Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Was ist neu? Wird im Update-Dialog angezeigt."
+        required: false
+        default: "Verbesserungen und Fehlerbehebungen."
+        type: string
+      mandatory:
+        description: "Muss das Update sofort installiert werden?"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pookalories-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish WebView bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out current app source
+        uses: actions/checkout@v4
+        with:
+          ref: render-deploy
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run parser and fitness tests
+        run: npm run test:meal-parser
+
+      - name: Build current Pookalories web layer
+        run: npm run build
+
+      - name: Create Capgo OTA bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(node -p "require('./package.json').version")"
+          OTA_VERSION="\${APP_VERSION}-live.\${GITHUB_RUN_NUMBER}"
+          BUNDLE_NAME="pookalories-\${OTA_VERSION}"
+          npx --yes @capgo/cli@latest bundle zip de.pookalories.app --path ./dist --bundle "$OTA_VERSION" --name "$BUNDLE_NAME" --json
+          BUNDLE_PATH="$(find . -maxdepth 2 -type f -name "$BUNDLE_NAME.zip" -not -path "./node_modules/*" -print -quit)"
+          if [ -z "$BUNDLE_PATH" ]; then
+            echo "Capgo did not create $BUNDLE_NAME.zip" >&2
+            find . -maxdepth 3 -type f -name '*.zip' -not -path './node_modules/*' -print
+            exit 1
+          fi
+          mkdir -p dist/ota
+          cp "$BUNDLE_PATH" "dist/ota/$BUNDLE_NAME.zip"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "ota_version=$OTA_VERSION" >> "$GITHUB_OUTPUT"
+          echo "bundle_name=$BUNDLE_NAME.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Preserve existing native release metadata
+        run: |
+          curl -fsSL "https://pookalories.github.io/Pookalories/ota/latest.json" -o /tmp/previous-update-manifest.json \
+            || printf '{"schemaVersion":1,"android":null}' > /tmp/previous-update-manifest.json
+
+      - name: Write update manifest
+        env:
+          APP_VERSION: \${{ steps.bundle.outputs.app_version }}
+          OTA_VERSION: \${{ steps.bundle.outputs.ota_version }}
+          BUNDLE_NAME: \${{ steps.bundle.outputs.bundle_name }}
+          RELEASE_NOTES: \${{ inputs.release_notes }}
+          MANDATORY: \${{ inputs.mandatory }}
+        run: |
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          let previous = {};
+          try { previous = JSON.parse(fs.readFileSync('/tmp/previous-update-manifest.json', 'utf8')); } catch {}
+          const base = 'https://pookalories.github.io/Pookalories/ota/';
+          const manifest = {
+            schemaVersion: 1,
+            generatedAt: new Date().toISOString(),
+            web: {
+              version: process.env.OTA_VERSION,
+              url: base + process.env.BUNDLE_NAME,
+              notes: String(process.env.RELEASE_NOTES || '').slice(0, 1200),
+              mandatory: process.env.MANDATORY === 'true'
+            },
+            android: previous.android || {
+              version: process.env.APP_VERSION,
+              minVersion: null,
+              apkUrl: null,
+              mandatory: false,
+              notes: ''
+            }
+          };
+          fs.writeFileSync('dist/ota/latest.json', JSON.stringify(manifest, null, 2) + '\n');
+          console.log('Prepared Pookalories OTA manifest:', manifest.web.version);
+          NODE
+
+      - name: Publish web app and live update bundle
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: \${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./dist
+          force_orphan: true
+
+      - name: Summarize deployment
+        run: |
+          echo "## Pookalories Live Update veröffentlicht" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Web-Bundle: \${{ steps.bundle.outputs.ota_version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Manifest: https://pookalories.github.io/Pookalories/ota/latest.json" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK-Neuinstallation: nicht erforderlich" >> "$GITHUB_STEP_SUMMARY"
