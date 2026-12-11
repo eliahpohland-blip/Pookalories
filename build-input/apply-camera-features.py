@@ -714,6 +714,55 @@ function getRecipeRotation(now: Date) {
 }'''
 app = replace_once(app, "const pageTitles: Record<Page, string> =", vegan_catalog + "\nconst pageTitles: Record<Page, string> =", "vegan recipe catalogue")
 
+
+# Wire the additional community pages and the recipe-rotation UI into the generated App.
+app = replace_once(app, "  Star, Sun, Trash2,\\n  Utensils", "  Star, Sun, Trash2, Users,\\n  Utensils", "Users icon import")
+
+old_recipe_sig = """function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, onUse }: { recipes: RecipeIdea[]; loading: boolean; error: string; expanded: string[]; onToggle: (id: string) => void; onRefresh: () => void; onUse: (recipe: RecipeIdea) => void }) {"""
+new_recipe_sig = """function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, onUse, veganOnly, onVeganOnlyChange, activeMeal, nextMeal, countdown }: {
+  recipes: RecipeIdea[]; loading: boolean; error: string; expanded: string[];
+  onToggle: (id: string) => void; onRefresh: () => void; onUse: (recipe: RecipeIdea) => void;
+  veganOnly: boolean; onVeganOnlyChange: (value: boolean) => void;
+  activeMeal: MealType; nextMeal: MealType; countdown: string;
+}) {"""
+app = replace_once(app, old_recipe_sig, new_recipe_sig, "RecipesPage properties")
+
+old_recipe_intro = """    <div className="recipes-intro"><div><p className="eyebrow">POOKIE HAT IDEEN FÜR DICH</p><h2>Keine Ahnung, was du essen sollst?</h2><p>Hier sind vier alltagstaugliche Vorschläge. Du kannst Zutaten austauschen und ein Rezept direkt als Mahlzeit übernehmen.</p></div><button className="primary-button" onClick={onRefresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spin-icon' : ''}/>{loading ? 'Neue Ideen …' : 'Neue Ideen'}</button></div>"""
+new_recipe_intro = """    <div className="recipe-rotation-banner">
+      <div><p className="eyebrow">LIVE-REZEPTROTATION</p><h2>{activeMeal} ist jetzt dran</h2><p>Als Nächstes: {nextMeal}</p></div>
+      <div className="recipe-countdown"><Clock3 size={15}/><span>Wechsel in</span><b>{countdown}</b></div>
+    </div>
+    <div className="recipes-filter-row">
+      <label className="vegan-switch"><input type="checkbox" checked={veganOnly} onChange={event => onVeganOnlyChange(event.target.checked)}/><span className="vegan-switch-track"/><b>Nur vegane Rezepte</b></label>
+      <button className="primary-button" onClick={onRefresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spin-icon' : ''}/>{loading ? 'Neue Ideen …' : 'Neue Ideen'}</button>
+    </div>
+    <p className="recipes-rotation-note">Ein einfaches veganes Haushaltsgericht ist in jeder Tagesrotation dabei. Öffne ein Rezept für genaue Zutatenmengen und die Schritt-für-Schritt-Anleitung.</p>"""
+app = replace_once(app, old_recipe_intro, new_recipe_intro, "RecipesPage rotation header")
+
+app = replace_once(app,
+"""<div className="recipe-card-top"><span className="recipe-meal-tag">{recipe.meal}</span><span className="recipe-time"><Clock3 size={13}/> {recipe.prepMinutes} Min.</span></div>""",
+"""<div className="recipe-card-top"><span className="recipe-meal-tag">{recipe.featuredVegan ? 'VEGANE HAUSHALTS-IDEE' : recipe.meal}</span><span className="recipe-time"><Clock3 size={13}/> {recipe.prepMinutes} Min.</span></div>""",
+"vegan recipe badge")
+app = replace_once(app,
+"""const isOpen = expanded.includes(recipe.meal); return <section className="card recipe-card" key={recipe.meal}>""",
+"""const isOpen = expanded.includes(recipe.title); return <section className={'card recipe-card' + (recipe.featuredVegan ? ' recipe-vegan-feature' : '')} key={recipe.title}>""",
+"recipe card stable identity")
+app = replace_once(app, "onToggle(recipe.meal)", "onToggle(recipe.title)", "recipe detail stable identity")
+
+old_recipe_render = """{page === 'recipes' && <RecipesPage recipes={visibleRecipeIdeas} loading={recipeLoading} error={recipeError} expanded={expandedRecipes} onToggle={id => setExpandedRecipes(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])} onRefresh={() => void loadRecipeIdeas(true)} onUse={useRecipeIdea}/> }"""
+new_recipe_render = """{page === 'recipes' && <RecipesPage recipes={recipesForPage} loading={recipeLoading} error={recipeError} expanded={expandedRecipes} onToggle={id => { markCommunityAction(today(), 'recipe-viewed'); setExpandedRecipes(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]); }} onRefresh={() => { setRecipeIdeas([]); setRecipeError(''); void loadRecipeIdeas(true); }} onUse={useRecipeIdea} veganOnly={veganOnly} onVeganOnlyChange={value => { setVeganOnly(value); try { localStorage.setItem('pookalories.vegan-only', String(value)); } catch { /* session preference remains active */ } setRecipeIdeas([]); setRecipeError(''); }} activeMeal={rotation.meal} nextMeal={rotation.nextMeal} countdown={rotation.countdown}/> }"""
+app = replace_once(app, old_recipe_render, new_recipe_render, "RecipesPage render")
+
+community_pages = """{page === 'mascot' && <CommunityHub onOpenDiary={() => { markCommunityAction(today(), 'diary-viewed'); setPage('diary'); }} onOpenRecipes={() => setPage('recipes')} onOpenFriends={() => setPage('friends')}/>}
+      {page === 'friends' && <FriendsHub/>}
+      """
+app = replace_once(app, "{page === 'recipes' && <RecipesPage", community_pages + "{page === 'recipes' && <RecipesPage", "community page render")
+# The recipe request gets reloaded when the vegan toggle changes, using the newly selected mode.
+app = replace_once(app, "useEffect(() => { if (ready && profile && !recipeIdeas.length && !recipeLoading && !recipeError) void loadRecipeIdeas(); }, [ready, profile, savedFoods]);", "useEffect(() => { if (ready && profile && !recipeIdeas.length && !recipeLoading && !recipeError) void loadRecipeIdeas(); }, [ready, profile, savedFoods, veganOnly]);", "vegan toggle recipe refresh")
+
+# Write only after all modifications made above and after the earlier welcome screen gate was applied.
+app_path.write_text(app)
+
 community_state_file = root / "src/lib/communityState.ts"
 community_state_file.parent.mkdir(parents=True, exist_ok=True)
 community_state_file.write_text(r'''import type { CommunityState } from '../types';
