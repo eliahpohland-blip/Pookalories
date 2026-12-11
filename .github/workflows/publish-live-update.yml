@@ -57,7 +57,7 @@ jobs:
           OTA_VERSION="${APP_VERSION}-live.${GITHUB_RUN_NUMBER}"
           BUNDLE_NAME="pookalories-${OTA_VERSION}"
           npx --yes @capgo/cli@latest bundle zip de.pookalories.app --path ./dist --bundle "$OTA_VERSION" --name "$BUNDLE_NAME" --json
-          BUNDLE_PATH="$(find . -maxdepth 2 -type f -name "$BUNDLE_NAME.zip" -not -path "./node_modules/*" -print -quit)"
+          BUNDLE_PATH="$(find . -maxdepth 2 -type f -name "$BUNDLE_NAME" -not -path "./node_modules/*" -print -quit)"
           if [ -z "$BUNDLE_PATH" ]; then
             echo "Capgo did not create $BUNDLE_NAME.zip" >&2
             find . -maxdepth 3 -type f -name '*.zip' -not -path './node_modules/*' -print
