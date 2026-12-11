@@ -1475,7 +1475,7 @@ styles = r'''
 styles_path.write_text(styles_path.read_text() + styles)
 
 
-migration_source = Path(__file__).resolve().parent / "community-social.sql"
+migration_source = Path(__file__).resolve().parent.parent / "supabase/migrations/20261211_community_social.sql"
 migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
