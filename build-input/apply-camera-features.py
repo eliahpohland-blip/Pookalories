@@ -2563,4 +2563,16 @@ styles_path.write_text(styles_path.read_text() + r'''
 
 print('Applied Pookalories 0.9.9 with dashboard meal details, global quick actions, input guidance and responsive interaction polish.')
 
+
+# Friend-code input also explains what is required before a request can be sent.
+friends_path = root / "src/components/FriendsHub.tsx"
+friends = friends_path.read_text()
+friends = replace_once(
+    friends,
+    '<form onSubmit={addFriend}><input value={friendCodeInput} onChange={event => setFriendCodeInput(event.target.value.toUpperCase())} placeholder="10-stelliger Freundescode" maxLength={10}/><button className="primary-button" type="submit" disabled={busy || friendCodeInput.trim().length !== 10}><Plus size={15}/> Anfrage senden</button></form>',
+    '<form onSubmit={addFriend}><input required value={friendCodeInput} onChange={event => setFriendCodeInput(event.target.value.toUpperCase())} placeholder="10-stelligen Freundescode eingeben" maxLength={10} aria-label="Freundescode"/><button className="primary-button" type="submit" disabled={busy || friendCodeInput.trim().length !== 10}><Plus size={15}/> Anfrage senden</button></form>{friendCodeInput.trim().length !== 10 && <small className="input-guidance">Bitte gib den vollständigen 10-stelligen Freundescode in das Textfeld ein.</small>}',
+    "friend code input guidance",
+)
+friends_path.write_text(friends)
+
 print('Applied Pookalories 0.9.9 with interactive 3D wardrobe, cosmetics, rewards, friends, meal details and global quick actions.')
