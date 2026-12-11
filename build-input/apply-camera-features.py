@@ -109,7 +109,14 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
     }
   }
 
-  useEffect(() => () => { void finish(); }, []);
+  useEffect(() => () => {
+    finishedRef.current = true;
+    document.body.classList.remove('barcode-scanner-active');
+    const listener = listenerRef.current;
+    listenerRef.current = null;
+    if (listener) void listener.remove().catch(() => undefined);
+    void BarcodeScanner.stopScan().catch(() => undefined);
+  }, []);
 
   return <>
     <button type="button" className={className} onClick={() => void start()} disabled={busy || active}>
@@ -422,6 +429,7 @@ app = replace_once(app, """    const entry: DiaryEntry = {
       id: uid(), date: selectedDate, meal, foodName: description, foodSource: 'custom',
 """, "photo meal description")
 app = replace_once(app, "createdAt: new Date().toISOString(), entryType: 'estimated-meal', inputDescription: mealDescription.trim(),", "createdAt: new Date().toISOString(), entryType: 'estimated-meal', inputDescription: description,", "photo meal input description")
+app = replace_once(app, "setMealDescription(''); setMealEstimate(null);", "setMealDescription(''); setMealEstimate(null); setMealPhotoPreview('');", "clear photo after saving")
 
 # Extend DiaryPage props and mount the new controls.
 app = replace_once(app,
@@ -447,6 +455,7 @@ app = replace_once(app,
       {photoPreview && <div className="meal-photo-preview"><img src={photoPreview} alt="Ausgewähltes Mahlzeitenfoto"/><div><b>Foto für die Mahlzeitenanalyse</b><span>Das Bild wird nur für die KI-Auswertung verwendet und nicht im Tagebuch gespeichert.</span><button type="button" className="text-action" onClick={onClearPhoto}>Foto entfernen</button></div></div>}
       <textarea className="meal-description-input" rows={3} value={mealDescription} onChange={e => setMealDescription(e.target.value)} placeholder="z. B. Skyr mit Banane und dazu 2x Babybell" aria-label="Mahlzeit beschreiben"/>""",
 "Diary capture UI")
+app = replace_once(app, "{analyzing ? 'Prüfe unbekannte Zutaten …' : 'Schnell analysieren'}", "{analyzing ? 'Pookie analysiert …' : 'Schnell analysieren'}", "generic AI loading label")
 
 # Add a second scanner entry point in food search and use the exact scanned EAN.
 app = replace_once(app,
