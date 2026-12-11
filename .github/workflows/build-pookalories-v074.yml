@@ -30,7 +30,7 @@ jobs:
           mkdir -p pookalories-app
           tar -xJf /tmp/pookalories-0.7.4.tar.xz -C pookalories-app
           test -f pookalories-app/package.json
-          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.8.0') process.exit(1); console.log('Building Pookalories '+p.version)"
+          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.7.4') process.exit(1); console.log('Archive base '+p.version)"
           cat > pookalories-app/src/lib/healthConnect.ts <<'EOF'
           import { Capacitor } from '@capacitor/core';
           import { Health } from '@capgo/capacitor-health';
@@ -70,7 +70,9 @@ jobs:
           EOF
 
       - name: Apply photo, barcode and dictation features
-        run: python3 build-input/apply-camera-features.py pookalories-app
+        run: |
+          python3 build-input/apply-camera-features.py pookalories-app
+          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.8.0') process.exit(1); console.log('Building Pookalories '+p.version)"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
