@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.8.3"
+package["version"] = "0.8.4"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -583,6 +583,68 @@ app = replace_once(app,
 """<button className="secondary-button" onClick={onBarcode} disabled={searching}>Barcode suchen</button></div>""",
 """<button className="secondary-button" onClick={onBarcode} disabled={searching}>Barcode suchen</button><BarcodeScannerButton onDetected={onScanBarcode} label="Kamera scannen" className="secondary-button"/></div>""",
 "FoodsPage live scanner button")
+
+
+# First launch shows login or guest entry. The guest choice is remembered on this device.
+app = replace_once(app, "  const [ready, setReady] = useState(false);\n", "  const [ready, setReady] = useState(false);\n  const [entryMode, setEntryMode] = useState<'checking' | 'welcome' | 'guest' | 'authenticated'>('checking');\n", "entry mode state")
+app = replace_once(app, "      await Promise.all([refreshDaily(today()), refreshSavedFoods(), refreshHistory()]); setReady(true);", """      await Promise.all([refreshDaily(today()), refreshSavedFoods(), refreshHistory()]);
+      const { data: authData, error: authError } = await supabase.auth.getSession();
+      if (authError) throw authError;
+      if (authData.session?.user) setEntryMode('authenticated');
+      else {
+        let savedChoice = '';
+        try { savedChoice = localStorage.getItem('pookalories.entry-choice.v1') || ''; } catch { /* restricted storage */ }
+        setEntryMode(savedChoice === 'guest' ? 'guest' : 'welcome');
+      }
+      setReady(true);""", "entry mode initialization")
+app = replace_once(app, """    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
+        window.setTimeout(() => { void restorePookaloriesAccount().catch(reportCloudError); }, 0);
+      }
+      if (event === 'SIGNED_OUT') {
+        window.setTimeout(() => { void clearLocalPookaloriesAccount().catch(reportCloudError); }, 0);
+      }
+    });""", """    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
+        try { localStorage.removeItem('pookalories.entry-choice.v1'); } catch { /* restricted storage */ }
+        setEntryMode('authenticated');
+        window.setTimeout(() => { void restorePookaloriesAccount().catch(reportCloudError); }, 0);
+      }
+      if (event === 'SIGNED_OUT') {
+        try { localStorage.removeItem('pookalories.entry-choice.v1'); } catch { /* restricted storage */ }
+        setEntryMode('welcome');
+        window.setTimeout(() => { void clearLocalPookaloriesAccount().catch(reportCloudError); }, 0);
+      }
+    });""", "entry mode auth listener")
+app = replace_once(app, """  if (!ready || !profile) return <div className="loading-screen"><Pookie size={72}/><strong>Pookalories wird vorbereitet …</strong></div>;
+
+  return <div className="app-shell">""", """  if (!ready || !profile || entryMode === 'checking') return <div className="loading-screen"><Pookie size={72}/><strong>Pookalories wird vorbereitet …</strong></div>;
+  if (entryMode === 'welcome') return <div className="entry-screen">
+    <div className="entry-brand"><div className="brand-mark">p.</div><div><b>Pooka<span>lories</span></b><small>YOUR HEALTH COMPANION</small></div></div>
+    <div className="entry-layout">
+      <section className="entry-welcome">
+        <div className="entry-mascot"><Pookie size={104}/></div>
+        <span className="entry-eyebrow">DEIN ALLTAG. DEIN WOHLBEFINDEN.</span>
+        <h1>Schön, dass du da bist.</h1>
+        <p>Tracke Mahlzeiten, behalte deine Fortschritte im Blick und finde deinen eigenen Rhythmus – ganz ohne Druck.</p>
+        <div className="entry-benefits">
+          <div><CheckCircle2 size={17}/><span>Dein Ernährungstagebuch und deine Tagesübersicht</span></div>
+          <div><CheckCircle2 size={17}/><span>Rezepte, Training und Fortschritte an einem Ort</span></div>
+          <div><CheckCircle2 size={17}/><span>Kostenlos nutzbar – auch ohne Konto</span></div>
+        </div>
+      </section>
+      <div className="entry-auth-panel"><AuthPanel variant="welcome" onAuthSuccess={() => {
+        try { localStorage.removeItem('pookalories.entry-choice.v1'); } catch { /* restricted storage */ }
+        setEntryMode('authenticated');
+      }} onGuestContinue={() => {
+        try { localStorage.setItem('pookalories.entry-choice.v1', 'guest'); } catch { /* local mode remains usable */ }
+        setEntryMode('guest');
+      }}/></div>
+    </div>
+    <p className="entry-footnote">Ohne Login bleiben deine Daten auf diesem Gerät. Mit einem Konto kannst du sie zwischen Geräten synchronisieren.</p>
+  </div>;
+
+  return <div className="app-shell">""", "entry screen render")
 
 app_path.write_text(app)
 
