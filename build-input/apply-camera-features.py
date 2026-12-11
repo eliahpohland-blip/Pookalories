@@ -3931,6 +3931,11 @@ logo_svg = r'''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024
 # Give Vite/Capacitor a PWA manifest so the asset generator can populate it.
 public_path = root / "public"
 public_path.mkdir(parents=True, exist_ok=True)
+# Capacitor Assets writes PWA icons below public/assets/icons when this folder exists.
+# Keep the icon files inside Vite's public directory so GitHub Pages serves them.
+public_assets_path = public_path / "assets"
+public_assets_path.mkdir(parents=True, exist_ok=True)
+(public_assets_path / ".gitkeep").write_text("Pookalories PWA icon output folder.\n")
 manifest_path = public_path / "manifest.webmanifest"
 manifest = {
     "id": "/Pookalories/",
@@ -3969,7 +3974,7 @@ html = replace_once(html, '<meta name="theme-color" content="#f7f6fa" />',
                     '<meta name="theme-color" content="#8B5CE6" />',
                     "Pookalories browser theme color")
 html = replace_once(html, '    <title>Pookalories — Eat better. Track smarter.</title>',
-                    '    <link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="icon" type="image/webp" sizes="48x48" href="/icons/icon-48.webp" />\n    <link rel="apple-touch-icon" href="/icons/icon-192.webp" />\n    <title>Pookalories — Eat better. Track smarter.</title>',
+                    '    <link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="icon" type="image/webp" sizes="48x48" href="/assets/icons/icon-48.webp" />\n    <link rel="apple-touch-icon" href="/assets/icons/icon-192.webp" />\n    <title>Pookalories — Eat better. Track smarter.</title>',
                     "Pookalories PWA icon links")
 index_path.write_text(html)
 
