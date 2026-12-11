@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.9"
+package["version"] = "0.10.0"
 deps = package.setdefault("dependencies", {})
 deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
@@ -1297,6 +1297,7 @@ export default function FriendsHub() {
 # Build the existing authentication panel with a dedicated welcome-screen variant.
 auth_path = root / "src/components/AuthPanel.tsx"
 auth = auth_path.read_text()
+auth = replace_once(auth, "import { useEffect, useState, type FormEvent } from 'react';", "import { useEffect, useState, type FormEvent } from 'react';\\nimport { ExternalLink, Sparkles } from 'lucide-react';", "Gemini onboarding icons")
 auth = replace_once(auth, "export default function AuthPanel() {", """type AuthPanelProps = {
   variant?: 'settings' | 'welcome';
   onGuestContinue?: () => void;
@@ -1308,6 +1309,11 @@ auth = replace_once(auth, """<h2>Dein Pookalories-Konto</h2>
       <span>{user ? 'CLOUD AKTIV' : variant === 'welcome' ? 'KONTO & CLOUD' : 'CLOUD-KONTO'}</span>""", "AuthPanel heading")
 auth = replace_once(auth, """<p className="settings-copy">Melde dich mit deiner E-Mail-Adresse an. Die gespeicherten Werte dieses Kontos ersetzen die lokalen Standardwerte. Änderungen werden anschließend automatisch mit diesem Konto synchronisiert.</p>""", """<p className="settings-copy">{variant === 'welcome' ? 'Melde dich an oder erstelle ein kostenloses Konto, um deine Einträge sicher zu synchronisieren. Du kannst Pookalories auch ohne Konto ausprobieren.' : 'Melde dich mit deiner E-Mail-Adresse an. Die gespeicherten Werte dieses Kontos ersetzen die lokalen Standardwerte. Änderungen werden anschließend automatisch mit diesem Konto synchronisiert.'}</p>""", "AuthPanel intro")
 auth = replace_once(auth, """<button className="secondary-button google-auth" disabled={busy} onClick={() => void google()}><b>G</b> Mit Google fortfahren</button>""", """<button className="secondary-button google-auth" disabled={busy} onClick={() => void google()}><b>G</b> Mit Google fortfahren</button>
+      {variant === 'welcome' && <div className="gemini-key-setup">
+        <div><b>Gemini für Pookalories aktivieren</b><p>Hol dir deinen persönlichen API-Key direkt bei Google AI Studio. Anschließend kannst du ihn unter Einstellungen beim persönlichen Google-Gemini-Zugang einfügen.</p></div>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer"><Sparkles size={15}/> Gemini-Key holen <ExternalLink size={13}/></a>
+        <small>Google erstellt den Schlüssel für deinen Google-Account. Pookalories kann ihn nicht automatisch aus deinem Google-Login auslesen.</small>
+      </div>}
       {variant === 'welcome' && <button type="button" className="guest-continue-button" onClick={onGuestContinue}>Ohne Login fortfahren</button>}""", "AuthPanel guest button")
 auth_path.write_text(auth)
 
@@ -2389,7 +2395,7 @@ hardening_target.parent.mkdir(parents=True, exist_ok=True)
 hardening_target.write_text(hardening_source.read_text())
 
 
-# Pookalories 0.9.9: dashboard meal drill-down, global quick launcher and input guidance.
+# Pookalories 0.10.0: responsive mobile layout and Google AI Studio onboarding.
 app = app_path.read_text()
 app = replace_once(app, "Activity, Apple, ArrowDownToLine, BookOpen, Bot, ChefHat,", "Activity, Apple, ArrowDownToLine, BookOpen, Bot, Camera, ChefHat,", "quick launcher camera icon import")
 app = replace_once(app, "Menu, Moon, Plus, RefreshCw, ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2,", "Menu, Mic, Moon, Plus, RefreshCw, ScanBarcode, Search, Settings, Sparkles, Star, Sun, Trash2,", "quick launcher microphone icon import")
@@ -2576,4 +2582,88 @@ friends = replace_once(
 )
 friends_path.write_text(friends)
 
-print('Applied Pookalories 0.9.9 with interactive 3D wardrobe, cosmetics, rewards, friends, meal details and global quick actions.')
+# 0.10.0: robust viewport containment and responsive layouts for narrow phones.
+styles_path.write_text(styles_path.read_text() + r'''
+
+/* 0.10.0 mobile viewport hardening: prevent cards, grids and controls from overflowing. */
+html,body,#root{width:100%;min-width:0;max-width:100%;overflow-x:clip}
+body{min-width:0}
+.app-shell,.main-area,.page-content,.dashboard-grid,.dashboard-left,.dashboard-right{min-width:0}
+.main-area{width:100%;max-width:100%;overflow-x:clip}
+.page-content,.dashboard-grid,.dashboard-left,.dashboard-right{max-width:100%}
+.page-content>*,.dashboard-grid>*,.dashboard-left>*,.dashboard-right>*,.card{min-width:0}
+img,video,canvas{max-width:100%}
+button,input,textarea,select{max-width:100%}
+.entry-screen{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+.entry-layout,.entry-auth-panel,.auth-card{width:100%;min-width:0;max-width:100%}
+.gemini-key-setup{display:grid;gap:9px;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--bg)}
+.gemini-key-setup>div{display:grid;gap:4px}
+.gemini-key-setup b{font-size:11px}
+.gemini-key-setup p,.gemini-key-setup small{margin:0;color:var(--muted);font-size:10px;line-height:1.55}
+.gemini-key-setup a{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 12px;border:1px solid color-mix(in srgb,var(--purple) 35%,var(--line));border-radius:10px;background:var(--purple-soft);color:var(--purple);font-size:11px;font-weight:800;text-decoration:none}
+.gemini-key-setup a:hover{filter:brightness(.98)}
+@media(max-width:820px){
+ .main-area{padding-left:clamp(10px,3vw,18px);padding-right:clamp(10px,3vw,18px)}
+ .topbar{min-width:0;gap:8px}
+ .heading-wrap{flex:1;min-width:0;gap:8px}
+ .heading-wrap>div{min-width:0}
+ .top-actions{flex:0 0 auto;gap:6px}
+ .topbar h1{font-size:clamp(17px,4.6vw,22px);overflow-wrap:anywhere}
+ .topbar p{overflow-wrap:anywhere}
+ .dashboard-grid{grid-template-columns:minmax(0,1fr)}
+ .community-hero{grid-template-columns:minmax(0,1fr);gap:12px;padding:clamp(15px,4vw,22px)}
+ .community-mascot-stage{min-height:145px}
+ .friends-header{align-items:flex-start;flex-wrap:wrap}
+ .friends-header .outline-action{margin-left:auto}
+ .friends-code-card{align-items:stretch;flex-direction:column}
+ .friends-code-card .primary-button{width:100%}
+ .friends-add-card form{flex-direction:column}
+ .friends-add-card form .primary-button{width:100%}
+ .friend-row{flex-wrap:wrap}
+ .friend-row>div:not(.friend-avatar){flex:1 1 calc(100% - 55px)}
+ .friend-row button{margin-left:42px}
+ .pookie-shop-feature{grid-template-columns:minmax(0,100px) minmax(0,1fr)}
+ .quick-launcher{max-width:calc(100vw - 20px)}
+ .quick-launcher-menu{max-height:calc(100dvh - 120px - env(safe-area-inset-bottom));overflow-y:auto}
+}
+@media(max-width:640px){
+ .main-area{padding-left:10px;padding-right:10px}
+ .page-content{width:100%;gap:12px}
+ .card{padding:13px;border-radius:15px}
+ .card-header{align-items:flex-start;flex-wrap:wrap}
+ .search-line,.barcode-line,.weight-input-line{width:100%;min-width:0;flex-wrap:wrap}
+ .search-line .primary-button,.barcode-line .secondary-button,.weight-input-line .primary-button{width:100%;margin-left:0}
+ .week-calendar{padding:12px 9px}
+ .week-day-strip{gap:3px}
+ .week-day{min-width:0;padding-left:1px;padding-right:1px}
+ .week-day span{font-size:clamp(7px,2.1vw,9px);overflow-wrap:anywhere}
+ .week-day b{font-size:clamp(14px,4vw,16px)}
+ .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .recipe-grid{grid-template-columns:minmax(0,1fr)}
+ .fitness-search-line{grid-template-columns:minmax(0,1fr)}
+ .fitness-search-line .primary-button{width:100%}
+ .friends-code-card h3{font-size:clamp(18px,5vw,25px);letter-spacing:clamp(1px,1vw,3px);overflow-wrap:anywhere}
+ .friends-rank-row{grid-template-columns:28px minmax(0,1fr) auto;gap:7px}
+ .friends-rank-row>div,.friends-rank-row strong{min-width:0;overflow-wrap:anywhere}
+ .community-hero-stats{gap:12px 18px}
+ .community-hero-copy h2{font-size:clamp(22px,6vw,30px);overflow-wrap:anywhere}
+ .pookie-shop-feature{grid-template-columns:minmax(0,82px) minmax(0,1fr);gap:9px;padding:9px}
+ .quick-launcher{right:10px;bottom:calc(74px + env(safe-area-inset-bottom))}
+ .quick-launcher-menu{width:min(270px,calc(100vw - 20px))}
+ .auth-card{padding:15px}
+ .auth-form .primary-button,.google-auth,.guest-continue-button{width:100%;white-space:normal}
+ .gemini-key-setup{padding:10px}
+}
+@media(max-width:370px){
+ .main-area{padding-left:8px;padding-right:8px}
+ .card{padding:11px}
+ .topbar h1{font-size:16px}
+ .mobile-nav button{font-size:8px}
+ .week-day-strip{gap:2px}
+ .week-day span{font-size:7px}
+ .meal-detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.gemini-key-setup a{transition:none}}
+''')
+
+print('Applied Pookalories 0.10.0 with mobile viewport hardening, Google AI Studio onboarding and existing app features.')
