@@ -24,8 +24,9 @@ jobs:
       - name: Reconstruct Pookalories 0.7.4 source
         run: |
           set -euo pipefail
-          cat build-input/part-*.b64 > /tmp/pookalories-0.7.4.tar.xz.b64
+          for index in $(seq -w 0 12); do cat "build-input/part-${index}.b64"; done > /tmp/pookalories-0.7.4.tar.xz.b64
           base64 --decode /tmp/pookalories-0.7.4.tar.xz.b64 > /tmp/pookalories-0.7.4.tar.xz
+          echo 'c030079e550e8b38974be4afa19f56c1cf1a1c0382fef5c4fef319bbd7c2c11f  /tmp/pookalories-0.7.4.tar.xz' | sha256sum --check -
           mkdir -p pookalories-app
           tar -xJf /tmp/pookalories-0.7.4.tar.xz -C pookalories-app
           test -f pookalories-app/package.json
