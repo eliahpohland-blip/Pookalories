@@ -2473,7 +2473,17 @@ app = replace_once(app, "function Dashboard({ profile, totals, entries, water, w
 app = replace_once(app, "onQuickAdd: () => void; recipes: RecipeIdea[];", "onQuickAdd: () => void; onOpenMeal: (meal: MealType) => void; recipes: RecipeIdea[];", "dashboard callback props type")
 if 'className="meal-row meal-row-button"' not in app:
     meal_row_pattern = __import__('re').compile(r'return <div className="meal-row" key={meal}>.*</b></div>;')
-    app, meal_row_count = meal_row_pattern.subn(lambda match: new_row, app)
+    def convert_meal_row(match):
+        row = match.group(0)
+        row = row.replace(
+            'return <div className="meal-row" key={meal}>',
+            'return <button type="button" className="meal-row meal-row-button" key={meal} onClick={() => onOpenMeal(meal)} aria-label={meal + " öffnen"}>',
+            1,
+        )
+        if not row.endswith('</b></div>;'):
+            raise SystemExit("Dashboard meal row: unexpected original closing markup")
+        return row[:-len('</b></div>;')] + '</b><ChevronRight size={16} className="meal-row-chevron"/></button>;'
+    app, meal_row_count = meal_row_pattern.subn(convert_meal_row, app)
     if meal_row_count != 1:
         raise SystemExit(f"Dashboard meal row: expected 1 replacement, found {meal_row_count}")
 app = replace_once(app, "<textarea className=\"meal-description-input\" rows={3} value={mealDescription} onChange={e => setMealDescription(e.target.value)} placeholder=\"z. B. Skyr mit Banane und dazu 2x Babybell\" aria-label=\"Mahlzeit beschreiben\"/>", "<textarea className=\"meal-description-input\" rows={3} value={mealDescription} onChange={e => setMealDescription(e.target.value)} placeholder=\"Beschreibe dein Essen, z. B. Skyr mit Banane und 2 Babybel …\" aria-label=\"Mahlzeit beschreiben\"/>{!mealDescription.trim() && !photoPreview && <small className=\"input-guidance\">Bitte gib eine Essensbeschreibung in das Textfeld ein – oder nutze Foto bzw. Diktat.</small>}", "meal description empty input hint")
