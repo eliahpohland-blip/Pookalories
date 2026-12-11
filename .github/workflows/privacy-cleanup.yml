@@ -7,6 +7,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: pookalories-main-history-sanitization
+  cancel-in-progress: false
+
 jobs:
   sanitize-history:
     runs-on: ubuntu-latest
