@@ -3527,7 +3527,7 @@ app = app_path.read_text()
 app = replace_once(
     app,
     "import { App as CapacitorApp } from '@capacitor/app';",
-    "import { App as CapacitorApp } from '@capacitor/app';\nimport { Capacitor } from '@capacitor/core';\nimport { CapacitorUpdater } from '@capgo/capacitor-updater';\nimport LiveUpdateManager from './components/LiveUpdateManager';",
+    "import { App as CapacitorApp } from '@capacitor/app';\nimport { Capacitor } from '@capacitor/core';\nimport { CapacitorUpdater } from '@capgo/capacitor-updater';",
     "Capacitor Updater imports",
 )
 app = replace_once(
@@ -3551,7 +3551,6 @@ app = replace_once(
     """    {toast && <div className="toast" role="status">{toast}</div>}
   </div>;""",
     """    {toast && <div className="toast" role="status">{toast}</div>}
-    <LiveUpdateManager />
   </div>;""",
     "render Live Update Manager",
 )
@@ -3774,6 +3773,23 @@ export default function LiveUpdateManager() {
 }
 '''
 (root / "src/components/LiveUpdateManager.tsx").write_text(update_component)
+
+# Mount the updater next to App, outside the authentication/onboarding gates.
+main_path = root / "src/main.tsx"
+main = main_path.read_text()
+main = replace_once(
+    main,
+    "import App from './App';",
+    "import App from './App';\\nimport LiveUpdateManager from './components/LiveUpdateManager';",
+    "root-level live updater import",
+)
+main = replace_once(
+    main,
+    "<React.StrictMode><App /></React.StrictMode>",
+    "<React.StrictMode><><App /><LiveUpdateManager /></></React.StrictMode>",
+    "root-level live updater mount",
+)
+main_path.write_text(main)
 
 styles_path.write_text(styles_path.read_text() + r'''
 /* 0.10.4: native OTA updater and Play-Store-inspired update dialog. */
