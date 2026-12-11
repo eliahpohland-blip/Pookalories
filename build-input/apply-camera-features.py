@@ -3980,3 +3980,5 @@ styles_path.write_text(styles_path.read_text() + r'''
 ''')
 
 print('Applied Pookalories 0.10.5: Pookie mascot branding, web manifest and icon source.')
+
+# Trigger 0.10.5 build with the synchronized workflow version and generated Pookie launcher assets.
