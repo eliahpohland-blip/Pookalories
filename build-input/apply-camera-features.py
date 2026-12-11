@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.9.3"
+package["version"] = "0.9.4"
 deps = package.setdefault("dependencies", {})
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
@@ -1625,9 +1625,28 @@ styles += r'''
 styles_path.write_text(styles_path.read_text() + styles)
 
 
+# Resolve friend codes through the security-definer RPC. Direct table reads are
+# intentionally hidden by RLS until two users are already connected.
+friends_path = root / "src/components/FriendsHub.tsx"
+friends = friends_path.read_text()
+friends = replace_once(
+    friends,
+    """      const { data: target, error: targetError } = await supabase.from('community_profiles').select('user_id,friend_code,display_name').eq('friend_code', code).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) throw new Error('Dieser Freundescode wurde nicht gefunden.');
+""",
+    """      const { data: matches, error: targetError } = await supabase.rpc('lookup_community_friend_code', { requested_code: code });
+      if (targetError) throw targetError;
+      const target = Array.isArray(matches) ? matches[0] : null;
+      if (!target) throw new Error('Dieser Freundescode wurde nicht gefunden. Prüfe den Code und achte darauf, dass der andere Nutzer sein Konto bereits einmal geöffnet hat.');
+""",
+    "secure friend-code lookup"
+)
+friends_path.write_text(friends)
+
 migration_source = Path(__file__).resolve().parent.parent / "supabase/migrations/20261211_community_social.sql"
 migration_target = root / "supabase/migrations/20261211_community_social.sql"
 migration_target.parent.mkdir(parents=True, exist_ok=True)
 migration_target.write_text(migration_source.read_text())
 
-print('Applied Pookalories 0.9.3 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
+print('Applied Pookalories 0.9.4 launch login behavior and existing community, recipe rotation, photo, barcode and dictation features.')
