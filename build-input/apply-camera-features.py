@@ -645,6 +645,478 @@ app = replace_once(app, """  if (!ready || !profile) return <div className="load
 
 
 # Add welcome-screen support to the existing Supabase authentication panel.
+app_path.write_text(app)
+
+community_state_file = root / "src/lib/communityState.ts"
+community_state_file.parent.mkdir(parents=True, exist_ok=True)
+community_state_file.write_text(r'''import type { CommunityState } from '../types';
+
+const COMMUNITY_STORAGE_KEY = 'pookalories.community.v1';
+
+export const defaultCommunityState = (): CommunityState => ({
+  coins: 0,
+  xp: 0,
+  ownedItems: [],
+  equippedItem: '',
+  dailyScores: {},
+  actions: {},
+});
+
+export function getCommunityState(): CommunityState {
+  try {
+    const raw = localStorage.getItem(COMMUNITY_STORAGE_KEY);
+    if (!raw) return defaultCommunityState();
+    const value = JSON.parse(raw) as Partial<CommunityState>;
+    return {
+      coins: Math.max(0, Math.round(Number(value.coins) || 0)),
+      xp: Math.max(0, Math.round(Number(value.xp) || 0)),
+      ownedItems: Array.isArray(value.ownedItems) ? value.ownedItems.filter(item => typeof item === 'string').slice(0, 60) : [],
+      equippedItem: typeof value.equippedItem === 'string' ? value.equippedItem : '',
+      dailyScores: value.dailyScores && typeof value.dailyScores === 'object' ? value.dailyScores : {},
+      actions: value.actions && typeof value.actions === 'object' ? value.actions : {},
+    };
+  } catch {
+    return defaultCommunityState();
+  }
+}
+
+export function saveCommunityState(state: CommunityState): void {
+  try { localStorage.setItem(COMMUNITY_STORAGE_KEY, JSON.stringify(state)); } catch { /* local session remains usable */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('pookalories:data-changed'));
+}
+
+export function markCommunityAction(date: string, action: string): void {
+  const current = getCommunityState();
+  const actions = current.actions[date] ?? [];
+  if (actions.includes(action)) return;
+  saveCommunityState({ ...current, actions: { ...current.actions, [date]: [...actions, action].slice(0, 30) } });
+}
+
+export function resetCommunityState(): void {
+  try { localStorage.removeItem(COMMUNITY_STORAGE_KEY); } catch { /* ignore restricted storage */ }
+}
+''')
+
+community_hub_file = root / "src/components/CommunityHub.tsx"
+community_hub_file.write_text(r'''import { useEffect, useMemo, useState } from 'react';
+import { Award, BookOpen, Check, CheckCircle2, Coins, Heart, ShoppingBag, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';
+import { db } from '../db';
+import { getCommunityState, saveCommunityState, type CommunityState } from '../lib/communityState';
+import type { DiaryEntry, FoodProduct, WaterEntry, WorkoutSession } from '../types';
+import { supabase } from '../lib/supabase';
+
+type CommunityTask = { id: string; title: string; description: string; done: boolean; category: string };
+type ShopItem = { id: string; name: string; description: string; emoji: string; price: number };
+
+const shopItems: ShopItem[] = [
+  { id: 'star-crown', name: 'Sternenkrone', description: 'Ein bisschen Glanz für Pookie.', emoji: '👑', price: 25 },
+  { id: 'mint-bow', name: 'Minz-Schleife', description: 'Frischer Look in Mint.', emoji: '🎀', price: 35 },
+  { id: 'flower-crown', name: 'Blumenkranz', description: 'Für besonders sonnige Tage.', emoji: '🌼', price: 50 },
+  { id: 'rainbow-scarf', name: 'Regenbogenschal', description: 'Farbenfroh durch den Alltag.', emoji: '🌈', price: 65 },
+  { id: 'little-cap', name: 'Pookie-Cap', description: 'Sportlich und gemütlich.', emoji: '🧢', price: 80 },
+];
+
+function localDateKey() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const get = (type: string) => parts.find(part => part.type === type)?.value ?? '';
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+function shiftLocalDate(date: string, days: number) {
+  const d = new Date(date + 'T12:00:00');
+  d.setDate(d.getDate() + days);
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
+  const get = (type: string) => parts.find(part => part.type === type)?.value ?? '';
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+function stableHash(value: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i += 1) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return hash >>> 0;
+}
+
+function MascotFigure({ item }: { item: string }) {
+  const accessory = shopItems.find(value => value.id === item);
+  return <div className="community-mascot-figure">
+    {accessory && <span className="community-mascot-accessory" aria-label={accessory.name}>{accessory.emoji}</span>}
+    <svg viewBox="0 0 160 160" role="img" aria-label="Pookie, dein Maskottchen">
+      <defs><linearGradient id="pookie-body-gradient" x1="0" x2="1" y1="0" y2="1"><stop offset="0%" stopColor="#C4B5FD"/><stop offset="100%" stopColor="#8B5CF6"/></linearGradient></defs>
+      <ellipse cx="80" cy="139" rx="45" ry="8" fill="#8B5CF6" opacity=".14"/>
+      <path d="M25 79c-15-23-18-47-5-51 12-4 23 14 29 30M135 79c15-23 18-47 5-51-12-4-23 14-29 30" fill="#A78BFA" stroke="#8B5CF6" strokeWidth="3" strokeLinecap="round"/>
+      <path d="M26 87c0-42 22-68 54-68s54 26 54 68c0 34-22 58-54 58S26 121 26 87Z" fill="url(#pookie-body-gradient)" stroke="#8B5CF6" strokeWidth="3"/>
+      <ellipse cx="61" cy="82" rx="5" ry="7" fill="#33264D"/><ellipse cx="99" cy="82" rx="5" ry="7" fill="#33264D"/>
+      <path d="M69 104q11 11 22 0" fill="none" stroke="#33264D" strokeWidth="4" strokeLinecap="round"/>
+      <ellipse cx="46" cy="98" rx="9" ry="5" fill="#F4B6D2" opacity=".85"/><ellipse cx="114" cy="98" rx="9" ry="5" fill="#F4B6D2" opacity=".85"/>
+      <path d="M64 131q16 12 32 0" fill="none" stroke="#F3E8FF" strokeWidth="5" strokeLinecap="round"/>
+    </svg>
+  </div>;
+}
+
+export default function CommunityHub({ onOpenDiary, onOpenRecipes, onOpenFriends }: {
+  onOpenDiary: () => void; onOpenRecipes: () => void; onOpenFriends: () => void;
+}) {
+  const [state, setState] = useState<CommunityState>(() => getCommunityState());
+  const [entries, setEntries] = useState<DiaryEntry[]>([]);
+  const [water, setWater] = useState<WaterEntry[]>([]);
+  const [favorites, setFavorites] = useState<FoodProduct[]>([]);
+  const [workouts, setWorkouts] = useState<WorkoutSession[]>([]);
+  const [steps, setSteps] = useState(0);
+  const [activeTab, setActiveTab] = useState<'home' | 'tasks' | 'shop' | 'history'>('home');
+  const [shopMessage, setShopMessage] = useState('');
+  const date = localDateKey();
+
+  async function refreshToday() {
+    const [dayEntries, dayWater, savedFoods, dayWorkouts, daySteps] = await Promise.all([
+      db.diaryEntries.where('date').equals(date).toArray(),
+      db.waterEntries.where('date').equals(date).toArray(),
+      db.foods.toArray(),
+      db.workoutSessions.where('date').equals(date).toArray(),
+      db.stepSummaries.get(date),
+    ]);
+    setEntries(dayEntries);
+    setWater(dayWater);
+    setFavorites(savedFoods.filter(item => item.isFavorite));
+    setWorkouts(dayWorkouts);
+    setSteps(daySteps?.steps ?? 0);
+    setState(getCommunityState());
+  }
+
+  useEffect(() => {
+    void refreshToday();
+    const reload = () => { void refreshToday(); };
+    window.addEventListener('pookalories:data-changed', reload);
+    window.addEventListener('pookalories:data-imported', reload);
+    return () => {
+      window.removeEventListener('pookalories:data-changed', reload);
+      window.removeEventListener('pookalories:data-imported', reload);
+    };
+  }, [date]);
+
+  const actions = state.actions[date] ?? [];
+  const mainTasks: CommunityTask[] = [
+    { id: 'breakfast', title: 'Frühstück festhalten', description: 'Erfasse dein Frühstück im Tagebuch.', done: entries.some(item => item.meal === 'Frühstück'), category: 'Tagebuch' },
+    { id: 'lunch', title: 'Mittagessen festhalten', description: 'Dokumentiere deine Mittagsmahlzeit.', done: entries.some(item => item.meal === 'Mittagessen'), category: 'Tagebuch' },
+    { id: 'dinner', title: 'Abendessen festhalten', description: 'Halte dein Abendessen fest.', done: entries.some(item => item.meal === 'Abendessen'), category: 'Tagebuch' },
+  ];
+  const extraTasks: CommunityTask[] = [
+    { id: 'snack', title: 'Snack dokumentieren', description: 'Erfasse eine Zwischenmahlzeit, wenn du eine hattest.', done: entries.some(item => item.meal === 'Snack'), category: 'Tagebuch' },
+    { id: 'water-once', title: 'Wasser protokollieren', description: 'Trage eine Wasserportion ein.', done: water.length >= 1, category: 'Routine' },
+    { id: 'water-spread', title: 'Wasser über den Tag verteilen', description: 'Dokumentiere Wasser zu drei verschiedenen Zeitpunkten.', done: water.length >= 3, category: 'Routine' },
+    { id: 'variety', title: 'Abwechslung festhalten', description: 'Erfasse drei unterschiedliche Lebensmittel.', done: new Set(entries.map(item => item.foodName.trim().toLocaleLowerCase('de-DE'))).size >= 3, category: 'Tagebuch' },
+    { id: 'favorite', title: 'Lieblingslebensmittel speichern', description: 'Markiere ein Lebensmittel als Favorit.', done: favorites.length > 0, category: 'Entdecken' },
+    { id: 'movement', title: 'Bewegung dokumentieren', description: 'Halte eine Trainingseinheit oder Schritte fest.', done: workouts.length > 0 || steps > 0, category: 'Bewegung' },
+    { id: 'recipe-viewed', title: 'Rezeptdetails entdecken', description: 'Öffne die Zutaten und Anleitung eines Rezepts.', done: actions.includes('recipe-viewed'), category: 'Entdecken' },
+    { id: 'diary-viewed', title: 'Tagesübersicht ansehen', description: 'Sieh dir dein heutiges Tagebuch an.', done: actions.includes('diary-viewed'), category: 'Entdecken' },
+    { id: 'two-meals', title: 'Zwei Mahlzeiten eintragen', description: 'Halte zwei Mahlzeiten fest, ganz ohne Mengen- oder Kalorienvorgabe.', done: new Set(entries.map(item => item.meal)).size >= 2, category: 'Tagebuch' },
+  ];
+  const tasks = useMemo(() => {
+    const rotating = [...extraTasks].sort((a, b) => stableHash(date + a.id) - stableHash(date + b.id)).slice(0, 7);
+    return [...mainTasks, ...rotating];
+  }, [date, entries, water, favorites, workouts, steps, actions]);
+  const rawScore = tasks.filter(task => task.done).length;
+  const bestScore = Math.max(rawScore, state.dailyScores[date] ?? 0);
+  const level = Math.floor(state.xp / 25) + 1;
+  const satisfaction = Math.min(100, 25 + bestScore * 7.5);
+  const mood = bestScore >= 10 ? 'Überglücklich' : bestScore >= 7 ? 'Rundum zufrieden' : bestScore >= 4 ? 'Neugierig' : 'Entspannt';
+
+  useEffect(() => {
+    const current = getCommunityState();
+    const previousBest = current.dailyScores[date] ?? 0;
+    if (rawScore <= previousBest) return;
+    const earned = rawScore - previousBest;
+    const perfectBonus = rawScore === 10 && previousBest < 10 ? 5 : 0;
+    const next = {
+      ...current,
+      coins: current.coins + earned + perfectBonus,
+      xp: current.xp + earned + perfectBonus,
+      dailyScores: { ...current.dailyScores, [date]: rawScore },
+    };
+    saveCommunityState(next);
+    setState(next);
+  }, [rawScore, date]);
+
+  useEffect(() => {
+    let active = true;
+    const publishDailyScore = async () => {
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      if (!user || !active) return;
+      const score = Math.max(rawScore, getCommunityState().dailyScores[date] ?? 0);
+      const { error } = await supabase.from('daily_scores').upsert({
+        user_id: user.id, score_date: date, score, level, mood,
+      }, { onConflict: 'user_id,score_date' });
+      if (error && !String(error.message).toLowerCase().includes('does not exist')) console.warn('Pookalories community score sync:', error.message);
+    };
+    void publishDailyScore();
+    return () => { active = false; };
+  }, [rawScore, date, level, mood]);
+
+  function buy(item: ShopItem) {
+    const current = getCommunityState();
+    if (current.ownedItems.includes(item.id)) {
+      const next = { ...current, equippedItem: current.equippedItem === item.id ? '' : item.id };
+      saveCommunityState(next); setState(next);
+      setShopMessage(next.equippedItem ? item.name + ' angezogen.' : 'Accessoire abgelegt.');
+      return;
+    }
+    if (current.coins < item.price) { setShopMessage('Dir fehlen noch ' + (item.price - current.coins) + ' Pookie-Münzen.'); return; }
+    const next = { ...current, coins: current.coins - item.price, ownedItems: [...current.ownedItems, item.id], equippedItem: item.id };
+    saveCommunityState(next); setState(next); setShopMessage(item.name + ' gehört jetzt Pookie!');
+  }
+
+  const weekDays = Array.from({ length: 7 }, (_, index) => shiftLocalDate(date, index - 6));
+  const monthDays = Array.from({ length: 30 }, (_, index) => shiftLocalDate(date, index - 29));
+  const weeklyScores = weekDays.map(day => state.dailyScores[day] ?? 0);
+  const monthlyScores = monthDays.map(day => state.dailyScores[day] ?? 0);
+  const average = (scores: number[]) => scores.length ? (scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1) : '0.0';
+
+  return <div className="page-content community-page">
+    <div className="community-hero card">
+      <div className="community-hero-copy">
+        <p className="eyebrow">DEIN KLEINER ALLTAGS-BUDDY</p><h2>Hey, ich bin Pookie!</h2>
+        <p>Gemeinsam sammeln wir kleine Routinen. Jeder Eintrag zählt – nicht Kalorien sparen, sondern achtsam dokumentieren.</p>
+        <div className="community-hero-stats">
+          <div><span>Tages-Score</span><b>{bestScore}<small>/10</small></b></div>
+          <div><span>Level</span><b>{level}</b></div>
+          <div><span>Münzen</span><b><Coins size={15}/>{state.coins}</b></div>
+        </div>
+      </div>
+      <div className="community-mascot-stage"><MascotFigure item={state.equippedItem}/><div className="community-mascot-mood"><Heart size={13} fill="currentColor"/>{mood}</div>
+        <div className="community-satisfaction"><span>Pookies Zufriedenheit</span><div><i style={{ width: satisfaction + '%' }}/></div><b>{Math.round(satisfaction)}%</b></div>
+      </div>
+    </div>
+
+    <div className="community-tabs">
+      <button className={activeTab === 'home' ? 'active' : ''} onClick={() => setActiveTab('home')}><Heart size={15}/> Pookie</button>
+      <button className={activeTab === 'tasks' ? 'active' : ''} onClick={() => setActiveTab('tasks')}><CheckCircle2 size={15}/> Tagesaufgaben</button>
+      <button className={activeTab === 'shop' ? 'active' : ''} onClick={() => setActiveTab('shop')}><ShoppingBag size={15}/> Shop</button>
+      <button className={activeTab === 'history' ? 'active' : ''} onClick={() => setActiveTab('history')}><Trophy size={15}/> Verlauf</button>
+    </div>
+
+    {activeTab === 'home' && <>
+      <div className="community-two-column">
+        <section className="card community-card"><div className="community-card-heading"><div><p className="eyebrow">HEUTE, GANZ ENTSPANNT</p><h3>Deine kleinen Erfolge</h3></div><span className="community-score-pill">{bestScore}/10</span></div>
+          <div className="community-score-track"><i style={{ width: bestScore * 10 + '%' }}/></div>
+          <p className="community-soft-note">Du erhältst Punkte für regelmäßiges Tracking und positive Routinen. Es gibt keine Punkte für weniger Essen oder niedrigere Kalorien.</p>
+          <div className="community-shortcuts"><button className="secondary-button" onClick={onOpenDiary}><BookOpen size={15}/> Tagebuch öffnen</button><button className="secondary-button" onClick={onOpenRecipes}><Sparkles size={15}/> Rezepte entdecken</button></div>
+        </section>
+        <section className="card community-card"><div className="community-card-heading"><div><p className="eyebrow">GEMEINSAM SPIELEN</p><h3>Freunde & Rangliste</h3></div><Users size={20}/></div>
+          <p className="community-soft-note">Vergleiche deine täglichen Tracking-Punkte mit Freunden. Geteilt werden nur Score und Pookie-Level – keine Mahlzeiten oder Körperdaten.</p>
+          <button className="primary-button" onClick={onOpenFriends}>Freundesbereich öffnen <Users size={15}/></button>
+        </section>
+      </div>
+      <section className="card community-card"><div className="community-card-heading"><div><p className="eyebrow">DEIN WEG</p><h3>Level {level} · Pookie-Kumpel</h3></div><Award size={20}/></div>
+        <div className="community-level-track"><i style={{ width: (state.xp % 25) * 4 + '%' }}/></div>
+        <p className="community-soft-note">{25 - (state.xp % 25)} Punkte bis zum nächsten Level. Dein Fortschritt bleibt auch bei einem neuen Tag erhalten.</p>
+      </section>
+    </>}
+
+    {activeTab === 'tasks' && <section className="card community-card"><div className="community-card-heading"><div><p className="eyebrow">TÄGLICH NEU GEMISCHT</p><h3>Deine 10 Aufgaben</h3></div><span className="community-score-pill">{bestScore}/10</span></div>
+      <p className="community-soft-note">Drei Mahlzeiten-Aufgaben und sieben wechselnde Routinen. Die Aufgaben werden automatisch erfüllt, sobald du sie in Pookalories erledigst.</p>
+      <div className="community-task-list">{tasks.map((task, index) => <div className={'community-task ' + (task.done ? 'is-done' : '')} key={task.id}>
+        <div className="community-task-number">{task.done ? <Check size={16}/> : String(index + 1).padStart(2, '0')}</div>
+        <div className="community-task-copy"><b>{task.title}</b><span>{task.description}</span></div><span className="community-task-category">{task.category}</span>
+      </div>)}</div>
+    </section>}
+
+    {activeTab === 'shop' && <section className="card community-card"><div className="community-card-heading"><div><p className="eyebrow">POOKIE'S KLEINER LADEN</p><h3>Accessoires freischalten</h3></div><span className="shop-balance"><Coins size={15}/>{state.coins}</span></div>
+      <p className="community-soft-note">Münzen bekommst du durch abgeschlossene Tagesaufgaben. Gekaufte Accessoires gehören dauerhaft dir.</p>
+      <div className="community-shop-grid">{shopItems.map(item => {
+        const owned = state.ownedItems.includes(item.id);
+        const equipped = state.equippedItem === item.id;
+        return <article className={'community-shop-item ' + (equipped ? 'is-equipped' : '')} key={item.id}>
+          <div className="community-shop-preview">{item.emoji}</div><b>{item.name}</b><p>{item.description}</p>
+          <button className={owned ? 'secondary-button' : 'primary-button'} onClick={() => buy(item)}>{owned ? equipped ? 'Angezogen ✓' : 'Anziehen' : <><Coins size={14}/>{item.price} kaufen</>}</button>
+        </article>;
+      })}</div>
+      {shopMessage && <p className="community-soft-note" role="status">{shopMessage}</p>}
+    </section>}
+
+    {activeTab === 'history' && <div className="community-history-grid">
+      <section className="card community-card"><p className="eyebrow">LETZTE 7 TAGE</p><h3>Wochenübersicht</h3><div className="community-history-bars">{weekDays.map((day, index) => <div key={day}><div className="community-history-bar"><i style={{ height: weeklyScores[index] * 10 + '%' }}/></div><b>{weeklyScores[index]}</b><span>{new Intl.DateTimeFormat('de-DE', { weekday: 'short' }).format(new Date(day + 'T12:00:00'))}</span></div>)}</div><p className="community-soft-note">Ø {average(weeklyScores)} von 10 Punkten pro Tag.</p></section>
+      <section className="card community-card"><p className="eyebrow">LETZTE 30 TAGE</p><h3>Monatsübersicht</h3><div className="community-month-grid">{monthDays.map(day => <div key={day} title={day + ': ' + (state.dailyScores[day] ?? 0) + '/10'} className={'community-month-cell score-' + Math.min(10, state.dailyScores[day] ?? 0)}/>)}</div><p className="community-soft-note">Ø {average(monthlyScores)} von 10 Punkten pro Tag. Tage ohne Aktivität werden nicht bestraft – sie bleiben einfach leer.</p></section>
+    </div>}
+  </div>;
+}
+''')
+
+friends_hub_file = root / "src/components/FriendsHub.tsx"
+friends_hub_file.write_text(r'''import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Check, Copy, Crown, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import AuthPanel from './AuthPanel';
+
+type FriendProfile = { user_id: string; friend_code: string; display_name: string };
+type Friendship = { id: string; requester_id: string; addressee_id: string; status: 'pending' | 'accepted'; created_at: string };
+type ScoreRow = { user_id: string; score_date: string; score: number; level: number };
+
+function todayKey() {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const get = (type: string) => p.find(item => item.type === type)?.value ?? '';
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+function dateOffset(date: string, days: number) {
+  const value = new Date(date + 'T12:00:00');
+  value.setDate(value.getDate() - days);
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
+  const get = (type: string) => p.find(item => item.type === type)?.value ?? '';
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+function makeCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const values = new Uint8Array(10);
+  crypto.getRandomValues(values);
+  return Array.from(values, item => alphabet[item % alphabet.length]).join('');
+}
+
+export default function FriendsHub() {
+  const [userId, setUserId] = useState('');
+  const [myProfile, setMyProfile] = useState<FriendProfile | null>(null);
+  const [friendships, setFriendships] = useState<Friendship[]>([]);
+  const [profiles, setProfiles] = useState<Record<string, FriendProfile>>({});
+  const [scores, setScores] = useState<ScoreRow[]>([]);
+  const [period, setPeriod] = useState<'day' | 'week' | 'month'>('day');
+  const [friendCodeInput, setFriendCodeInput] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  async function load() {
+    setBusy(true); setError('');
+    try {
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const user = auth.user;
+      if (!user) { setUserId(''); setAuthChecked(true); return; }
+      setUserId(user.id);
+      let { data: own, error: ownError } = await supabase.from('community_profiles').select('user_id,friend_code,display_name').eq('user_id', user.id).maybeSingle();
+      if (ownError) throw ownError;
+      if (!own) {
+        const displayName = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Pookie').slice(0, 32);
+        const { data: created, error: createError } = await supabase.from('community_profiles').insert({ user_id: user.id, friend_code: makeCode(), display_name: displayName }).select('user_id,friend_code,display_name').single();
+        if (createError) throw createError;
+        own = created;
+      }
+      setMyProfile(own as FriendProfile);
+      const { data: edges, error: edgeError } = await supabase.from('friendships').select('id,requester_id,addressee_id,status,created_at').or('requester_id.eq.' + user.id + ',addressee_id.eq.' + user.id);
+      if (edgeError) throw edgeError;
+      const connections = (edges ?? []) as Friendship[];
+      setFriendships(connections);
+      const friendIds = [...new Set(connections.map(item => item.requester_id === user.id ? item.addressee_id : item.requester_id))];
+      const profileIds = [...new Set([user.id, ...friendIds])];
+      const { data: people, error: peopleError } = await supabase.from('community_profiles').select('user_id,friend_code,display_name').in('user_id', profileIds);
+      if (peopleError) throw peopleError;
+      const lookup: Record<string, FriendProfile> = {};
+      for (const person of (people ?? []) as FriendProfile[]) lookup[person.user_id] = person;
+      setProfiles(lookup);
+      const today = todayKey();
+      const days = period === 'day' ? 0 : period === 'week' ? 6 : 29;
+      const { data: rankings, error: scoreError } = await supabase.from('daily_scores').select('user_id,score_date,score,level').in('user_id', profileIds).gte('score_date', dateOffset(today, days)).lte('score_date', today);
+      if (scoreError) throw scoreError;
+      setScores((rankings ?? []) as ScoreRow[]);
+      setAuthChecked(true);
+    } catch (cause) {
+      const problem = cause instanceof Error ? cause.message : 'Freunde konnten nicht geladen werden.';
+      setError(problem.includes('community_profiles') || problem.includes('friendships') || problem.includes('daily_scores')
+        ? 'Die Freundes-Datenbank ist noch nicht eingerichtet. Die Migration supabase/migrations/20261211_community_social.sql muss einmal im Supabase SQL-Editor ausgeführt werden.'
+        : problem);
+      setAuthChecked(true);
+    } finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    void load();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => { void load(); });
+    return () => subscription.unsubscribe();
+  }, [period]);
+
+  async function addFriend(event: FormEvent) {
+    event.preventDefault();
+    if (!userId) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const code = friendCodeInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length !== 10) throw new Error('Ein Freundescode besteht aus 10 Zeichen.');
+      const { data: target, error: targetError } = await supabase.from('community_profiles').select('user_id,friend_code,display_name').eq('friend_code', code).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) throw new Error('Dieser Freundescode wurde nicht gefunden.');
+      if (target.user_id === userId) throw new Error('Das ist dein eigener Freundescode.');
+      const { data: existing, error: existingError } = await supabase.from('friendships').select('id,status').or('and(requester_id.eq.' + userId + ',addressee_id.eq.' + target.user_id + '),and(requester_id.eq.' + target.user_id + ',addressee_id.eq.' + userId + ')').maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) throw new Error(existing.status === 'accepted' ? 'Ihr seid bereits befreundet.' : 'Eine Anfrage zwischen euch besteht bereits.');
+      const { error: insertError } = await supabase.from('friendships').insert({ requester_id: userId, addressee_id: target.user_id, status: 'pending' });
+      if (insertError) throw insertError;
+      setFriendCodeInput(''); setMessage('Freundschaftsanfrage an ' + target.display_name + ' gesendet.');
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Freund konnte nicht hinzugefügt werden.'); }
+    finally { setBusy(false); }
+  }
+
+  async function answerRequest(id: string, accept: boolean) {
+    setBusy(true); setError('');
+    try {
+      if (accept) {
+        const { error } = await supabase.from('friendships').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('friendships').delete().eq('id', id);
+        if (error) throw error;
+      }
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Anfrage konnte nicht verarbeitet werden.'); }
+    finally { setBusy(false); }
+  }
+
+  async function copyCode() {
+    if (!myProfile) return;
+    try { await navigator.clipboard.writeText(myProfile.friend_code); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
+    catch { setError('Code konnte nicht kopiert werden. Bitte markiere ihn und kopiere ihn manuell.'); }
+  }
+
+  const rankings = useMemo(() => {
+    const totals = new Map<string, { score: number; days: number; best: number }>();
+    for (const row of scores) {
+      const current = totals.get(row.user_id) ?? { score: 0, days: 0, best: 0 };
+      current.score += row.score; current.days += 1; current.best = Math.max(current.best, row.score);
+      totals.set(row.user_id, current);
+    }
+    return [...totals.entries()].map(([id, value]) => ({
+      id, name: profiles[id]?.display_name || (id === userId ? 'Du' : 'Freund'),
+      score: value.score, days: value.days, best: value.best, average: value.days ? (value.score / value.days).toFixed(1) : '0.0',
+    })).sort((a, b) => b.score - a.score || Number(b.average) - Number(a.average));
+  }, [scores, profiles, userId]);
+
+  if (!authChecked) return <div className="loading-screen">Freunde werden geladen …</div>;
+  if (!userId) return <div className="page-content friends-page"><section className="card friends-login-card"><div className="friends-login-icon"><Users size={30}/></div><h2>Freunde machen Pookalories noch schöner.</h2><p>Für Freundescodes und Ranglisten brauchst du ein persönliches Konto. Deine Ernährungseinträge bleiben privat.</p><AuthPanel variant="settings"/></section></div>;
+
+  return <div className="page-content friends-page">
+    <div className="friends-header"><div><p className="eyebrow">GEMEINSAM DRANBLEIBEN</p><h2>Deine Freunde</h2><p>Teilt kleine Erfolge – niemals Mahlzeiten oder Körperdaten.</p></div><button className="outline-action" onClick={() => void load()} disabled={busy}><RefreshCw size={14} className={busy ? 'spin-icon' : ''}/> Aktualisieren</button></div>
+    {myProfile && <section className="card friends-code-card"><div><p className="eyebrow">DEIN PERSÖNLICHER FREUNDESCODE</p><h3>{myProfile.friend_code}</h3><p>Teile den Code mit Freunden, damit sie dir eine Anfrage senden können.</p></div><button className="primary-button" onClick={() => void copyCode()}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? 'Kopiert' : 'Code kopieren'}</button></section>}
+    <section className="card friends-add-card"><h3><UserPlus size={18}/> Freund hinzufügen</h3><form onSubmit={addFriend}><input value={friendCodeInput} onChange={event => setFriendCodeInput(event.target.value.toUpperCase())} placeholder="10-stelliger Freundescode" maxLength={10}/><button className="primary-button" type="submit" disabled={busy || friendCodeInput.trim().length !== 10}><Plus size={15}/> Anfrage senden</button></form></section>
+    {message && <p className="friends-message" role="status">{message}</p>}
+    {error && <div className="recipe-error" role="alert">{error}</div>}
+    <section className="card friends-list-card"><h3><Users size={18}/> Freundschaftsanfragen</h3>
+      {friendships.filter(item => item.status === 'pending' && item.addressee_id === userId).length
+        ? friendships.filter(item => item.status === 'pending' && item.addressee_id === userId).map(item => <div className="friend-row" key={item.id}><div><b>{profiles[item.requester_id]?.display_name || 'Neuer Freund'}</b><small>möchte sich mit dir verbinden</small></div><button className="secondary-button" disabled={busy} onClick={() => void answerRequest(item.id, false)}><X size={14}/> Ablehnen</button><button className="primary-button" disabled={busy} onClick={() => void answerRequest(item.id, true)}><Check size={14}/> Annehmen</button></div>)
+        : <p className="community-soft-note">Noch keine offenen Anfragen.</p>}
+      <h3 className="friends-subheading">Deine Freundesliste</h3>
+      {friendships.filter(item => item.status === 'accepted').map(item => {
+        const id = item.requester_id === userId ? item.addressee_id : item.requester_id;
+        return <div className="friend-row" key={item.id}><div className="friend-avatar">{(profiles[id]?.display_name || 'F').slice(0,1).toUpperCase()}</div><div><b>{profiles[id]?.display_name || 'Freund'}</b><small>Verbunden</small></div></div>;
+      })}
+      {!friendships.some(item => item.status === 'accepted') && <p className="community-soft-note">Füge deinen ersten Freund mit einem Code hinzu.</p>}
+    </section>
+    <section className="card friends-ranking-card"><div className="community-card-heading"><div><p className="eyebrow">SCORE-VERGLEICH</p><h3>Rangliste</h3></div><Crown size={22}/></div>
+      <div className="community-tabs friends-period-tabs"><button className={period === 'day' ? 'active' : ''} onClick={() => setPeriod('day')}>Heute</button><button className={period === 'week' ? 'active' : ''} onClick={() => setPeriod('week')}>Woche</button><button className={period === 'month' ? 'active' : ''} onClick={() => setPeriod('month')}>Monat</button></div>
+      {rankings.length ? <div className="friends-ranking-list">{rankings.map((item, index) => <div className="friends-rank-row" key={item.id}><span className="friends-rank-number">{index === 0 ? '👑' : index + 1}</span><div><b>{item.name}{item.id === userId ? ' (Du)' : ''}</b><small>{period === 'day' ? 'Bestwert ' + item.best + '/10' : item.days + ' aktive Tage · Ø ' + item.average + '/10'}</small></div><strong>{item.score}{period === 'day' ? '/10' : ' Pkt.'}</strong></div>)}</div> : <p className="community-soft-note">Sobald ihr Scores gesammelt habt, erscheinen sie hier.</p>}
+    </section>
+    <p className="friends-privacy-note"><ShieldCheck size={15}/> Es werden ausschließlich Anzeigename, Freundescode, Maskottchen-Level und Tracking-Score geteilt. Lebensmittel, Kalorien, Gewicht und Tagebucheinträge bleiben privat.</p>
+  </div>;
+}
+''')
+
+# Build the existing authentication panel with a dedicated welcome-screen variant.
 auth_path = root / "src/components/AuthPanel.tsx"
 auth = auth_path.read_text()
 auth = replace_once(auth, "export default function AuthPanel() {", """type AuthPanelProps = {
