@@ -22,6 +22,8 @@ deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
 deps["@capacitor-mlkit/barcode-scanning"] = "^7.1.0"
 deps["barcode-detector"] = "^3.2.5"
+dev_deps = package.setdefault("devDependencies", {})
+dev_deps["@types/three"] = "^0.170.0"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
 
 # Reusable capture controls: photo picker, speech recognition and live barcode scanner.
