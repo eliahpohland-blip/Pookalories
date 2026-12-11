@@ -66,7 +66,6 @@ function getProductBarcode(barcodes: Array<{ rawValue?: string; displayValue?: s
 
 export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', className = 'capture-tool-button' }: BarcodeScannerButtonProps) {
   const [webActive, setWebActive] = useState(false);
-  const [nativePreviewActive, setNativePreviewActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -121,33 +120,11 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
     if (finishedRef.current) return;
     finishedRef.current = true;
     setWebActive(false);
-    setNativePreviewActive(false);
-    document.body.classList.remove('barcode-scanner-active');
     const listener = listenerRef.current;
     listenerRef.current = null;
     try { await listener?.remove(); } catch { /* Listener may already be detached. */ }
     try { await BarcodeScanner.stopScan(); } catch { /* Scanner may already have stopped. */ }
     if (code) onDetected(code);
-  }
-
-  async function startNativeCameraFallback() {
-    let permission = await BarcodeScanner.checkPermissions();
-    if (permission.camera !== 'granted') permission = await BarcodeScanner.requestPermissions();
-    if (permission.camera !== 'granted') {
-      throw new Error('Der Kamerazugriff wurde nicht freigegeben. Bitte erlaube Pookalories den Kamerazugriff in den Android-Einstellungen.');
-    }
-
-    // ML Kit's own camera preview is rendered behind the WebView.
-    // Hide the app page and keep only a transparent scanner overlay visible.
-    document.body.classList.add('barcode-scanner-active');
-    setNativePreviewActive(true);
-    setWebActive(true);
-    await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
-    listenerRef.current = await BarcodeScanner.addListener('barcodesScanned', event => {
-      const code = getProductBarcode(event.barcodes);
-      if (code) void stopWebScanner(code);
-    });
-    await BarcodeScanner.startScan({ formats: productBarcodeFormats });
   }
 
   async function start() {
@@ -164,25 +141,9 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
       }
 
       if (Capacitor.isNativePlatform()) {
-        if (Capacitor.getPlatform() === 'android') {
-          try {
-            // Prefer the ready-made Google scanner UI. The Android manifest also
-            // declares barcode_ui so Google Play Services can pre-download it.
-            await ensureGoogleScannerModule();
-            const result = await BarcodeScanner.scan({ formats: productBarcodeFormats });
-            const code = getProductBarcode(result.barcodes);
-            if (code) onDetected(code);
-            else setStatus('Kein Produkt-Barcode erkannt. Bitte versuche es erneut.');
-            return;
-          } catch (googleScannerError) {
-            // Devices without a working Google scanner module still get an
-            // in-app ML Kit camera preview as a fallback.
-            setStatus('Der System-Scanner ist nicht verfügbar. Starte den Kamera-Scanner …');
-            await startNativeCameraFallback();
-            return;
-          }
-        }
-
+        // Use exactly one native scanner UI. Do not layer the plugin's
+        // camera-behind-WebView preview over the Google scanner activity.
+        if (Capacitor.getPlatform() === 'android') await ensureGoogleScannerModule();
         const result = await BarcodeScanner.scan({ formats: productBarcodeFormats });
         const code = getProductBarcode(result.barcodes);
         if (code) onDetected(code);
@@ -190,15 +151,14 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
         return;
       }
 
-      // Mount first; the web-scanner effect starts only after React attached the video element.
+      // Browser UI is mounted first; the effect below starts one camera stream
+      // only after its video element exists in the DOM.
       setWebActive(true);
     } catch (cause) {
       const listener = listenerRef.current;
       listenerRef.current = null;
       try { await listener?.remove(); } catch { /* ignore cleanup errors */ }
       try { await BarcodeScanner.stopScan(); } catch { /* ignore cleanup errors */ }
-      document.body.classList.remove('barcode-scanner-active');
-      setNativePreviewActive(false);
       setWebActive(false);
       setError(cause instanceof Error ? cause.message : 'Der Barcode-Scanner konnte nicht gestartet werden.');
     } finally {
@@ -207,7 +167,7 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
   }
 
   useEffect(() => {
-    if (!webActive || Capacitor.isNativePlatform() || nativePreviewActive) return;
+    if (!webActive || Capacitor.isNativePlatform()) return;
     let cancelled = false;
 
     const startBrowserScanner = async () => {
@@ -254,11 +214,10 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
       if (listener) void listener.remove().catch(() => undefined);
       void BarcodeScanner.stopScan().catch(() => undefined);
     };
-  }, [webActive, nativePreviewActive]);
+  }, [webActive]);
 
   useEffect(() => () => {
     finishedRef.current = true;
-    document.body.classList.remove('barcode-scanner-active');
     const listener = listenerRef.current;
     listenerRef.current = null;
     if (listener) void listener.remove().catch(() => undefined);
@@ -271,7 +230,7 @@ export function BarcodeScannerButton({ onDetected, label = 'Barcode scannen', cl
     </button>
     {status && <small className="capture-tool-note" role="status">{status}</small>}
     {error && <small className="capture-tool-error" role="status">{error}</small>}
-    {webActive && <div className={'barcode-scanner-modal' + (nativePreviewActive ? ' barcode-scanner-native' : '')} role="dialog" aria-modal="true" aria-label="Barcode scannen">
+    {webActive && <div className="barcode-scanner-modal" role="dialog" aria-modal="true" aria-label="Barcode scannen">
       <video ref={videoRef} className="barcode-scanner-video" autoPlay muted playsInline aria-label="Live-Kamerabild"/>
       <div className="barcode-scanner-shade"/>
       <div className="barcode-scanner-panel">
@@ -733,11 +692,6 @@ styles = r'''
 .meal-photo-preview span{font-size:10px;color:var(--muted);line-height:1.45}
 .barcode-line .secondary-button{flex:0 0 auto}
 .barcode-scanner-modal{position:fixed;inset:0;z-index:10000;display:block;overflow:hidden;background:#050609;color:#fff}
-body.barcode-scanner-active{visibility:hidden!important;background:transparent!important}
-body.barcode-scanner-active .barcode-scanner-modal{visibility:visible!important;background:transparent!important}
-body.barcode-scanner-active .barcode-scanner-modal *{visibility:visible}
-.barcode-scanner-native .barcode-scanner-video{display:none}
-.barcode-scanner-native .barcode-scanner-shade{background:linear-gradient(180deg,rgba(0,0,0,.48),transparent 30%,transparent 62%,rgba(0,0,0,.52))}
 .barcode-scanner-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#050609}
 .barcode-scanner-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.60),transparent 28%,transparent 62%,rgba(0,0,0,.68))}
 .barcode-scanner-panel{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:18px;padding:calc(24px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))}
