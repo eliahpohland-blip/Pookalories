@@ -1935,6 +1935,7 @@ hub_path.write_text(hub)
 # Build the interactive 3D Pookie model. Its cosmetics are independent slots, so looks can be layered.
 pookie3d_path = root / "src/components/Pookie3DView.tsx"
 pookie3d_path.write_text(r'''import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { RefreshCw, RotateCw } from 'lucide-react';
 import * as THREE from 'three';
 
 type EquippedItems = Partial<Record<'head' | 'face' | 'outfit' | 'effect', string>>;
