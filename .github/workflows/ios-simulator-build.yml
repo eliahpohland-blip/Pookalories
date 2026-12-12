@@ -1,6 +1,9 @@
 name: iOS Simulator Build
 
 on:
+  push:
+    branches:
+      - feature/ios-preparation
   workflow_dispatch:
   pull_request:
     branches:
