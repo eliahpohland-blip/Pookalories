@@ -51,7 +51,11 @@ const requireUser = asyncRoute(async (req, res, next) => {
   next();
 });
 const requireAdmin = asyncRoute(async (req, res, next) => {
-  if (!req.storeUser || !adminIds.has(req.storeUser.id)) return res.status(403).json({ error: 'Nur freigeschaltete Store-Administratoren dürfen diese Aktion ausführen.' });
+  if (!req.storeUser) return res.status(403).json({ error: 'Nur freigeschaltete Store-Administratoren dürfen diese Aktion ausführen.' });
+  if (adminIds.has(req.storeUser.id)) return next();
+  const { data, error } = await adminDb.from('store_admins').select('user_id').eq('user_id', req.storeUser.id).maybeSingle();
+  if (error) throw error;
+  if (!data) return res.status(403).json({ error: 'Nur freigeschaltete Store-Administratoren dürfen diese Aktion ausführen.' });
   next();
 });
 const safeAppId = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{1,48}$/.test(value);
@@ -125,7 +129,17 @@ app.post('/api/store/notifications/:id/read', requireUser, asyncRoute(async (req
   res.json({ read: true });
 }));
 
-app.get('/api/store/admin/me', requireUser, requireAdmin, (_req, res) => res.json({ admin: true }));\napp.post('/api/store/admin/activate', requireUser, asyncRoute(async (req, res) => {\n  const supplied = typeof req.body?.code === 'string' ? req.body.code.trim() : '';\n  if (!adminActivationCode || supplied.length < 20 || supplied.length > 200) return res.status(403).json({ error: 'Der Freischaltcode ist ungültig.' });\n  const expected = Buffer.from(adminActivationCode);\n  const actual = Buffer.from(supplied);\n  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return res.status(403).json({ error: 'Der Freischaltcode ist ungültig.' });\n  const { error } = await adminDb.from('store_admins').upsert({ user_id: req.storeUser.id, activated_at: new Date().toISOString() }, { onConflict: 'user_id' });\n  if (error) throw error;\n  res.json({ activated: true });\n}));
+app.get('/api/store/admin/me', requireUser, requireAdmin, (_req, res) => res.json({ admin: true }));
+app.post('/api/store/admin/activate', requireUser, asyncRoute(async (req, res) => {
+  const supplied = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  if (!adminActivationCode || supplied.length < 20 || supplied.length > 200) return res.status(403).json({ error: 'Der Freischaltcode ist ungültig.' });
+  const expected = Buffer.from(adminActivationCode);
+  const actual = Buffer.from(supplied);
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return res.status(403).json({ error: 'Der Freischaltcode ist ungültig.' });
+  const { error } = await adminDb.from('store_admins').upsert({ user_id: req.storeUser.id, activated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw error;
+  res.json({ activated: true });
+}));
 
 app.post('/api/store/admin/apps', requireUser, requireAdmin, asyncRoute(async (req, res) => {
   const id = slug(req.body?.id);
