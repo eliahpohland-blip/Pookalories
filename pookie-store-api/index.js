@@ -167,17 +167,35 @@ app.post('/api/store/admin/releases/:id/publish', requireUser, requireAdmin, asy
   if (release.platform === 'android' && !release.storage_path) return res.status(400).json({ error: 'Vor der Veröffentlichung muss eine APK hochgeladen werden.' });
   const { data: appRow, error: appError } = await adminDb.from('store_apps').select('id,name').eq('id', release.app_id).single();
   if (appError) throw appError;
-  const { error: updateError } = await adminDb.from('store_releases').update({ status: 'published', published_at: new Date().toISOString() }).eq('id', release.id);
+
+  let releaseIntegrity = {};
+  if (release.platform === 'android') {
+    const { data: file, error: downloadError } = await adminDb.storage.from(bucket).download(release.storage_path);
+    if (downloadError || !file) return res.status(400).json({ error: 'Die APK-Datei fehlt im Store-Speicher oder kann nicht gelesen werden.' });
+    if (file.size < 8 || file.size > 200_000_000) return res.status(400).json({ error: 'Die APK-Datei hat eine ungültige Größe (maximal 200 MB).' });
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return res.status(400).json({ error: 'Die hochgeladene Datei ist keine gültige APK/ZIP-Datei.' });
+    releaseIntegrity = { sha256: crypto.createHash('sha256').update(bytes).digest('hex'), file_size: bytes.length };
+  }
+
+  const { error: appPublishError } = await adminDb.from('store_apps').update({ published: true }).eq('id', release.app_id);
+  if (appPublishError) throw appPublishError;
+  const { error: updateError } = await adminDb.from('store_releases').update({ ...releaseIntegrity, status: 'published', published_at: new Date().toISOString() }).eq('id', release.id).eq('status', 'draft');
   if (updateError) throw updateError;
-  await adminDb.from('store_apps').update({ published: true }).eq('id', release.app_id);
-  const { data: users } = await adminDb.from('store_installations').select('user_id').eq('app_id', release.app_id).eq('platform', release.platform);
+
+  const { data: users, error: usersError } = await adminDb.from('store_installations').select('user_id').eq('app_id', release.app_id).eq('platform', release.platform);
+  if (usersError) throw usersError;
   const uniqueUsers = [...new Set((users || []).map(x => x.user_id))];
+  let notificationsCreated = true;
   if (uniqueUsers.length) {
     const rows = uniqueUsers.map(user_id => ({ user_id, app_id: release.app_id, release_id: release.id, title: `${appRow.name}: Update ${release.version}`, body: release.changelog.join(' · ').slice(0, 500) }));
     const { error: notifyError } = await adminDb.from('store_notifications').insert(rows);
-    if (notifyError) console.error('Store notification insert failed:', notifyError.message);
+    if (notifyError) {
+      notificationsCreated = false;
+      console.error('Store notification insert failed:', notifyError.message);
+    }
   }
-  res.json({ published: true, notifiedUsers: uniqueUsers.length, push: 'not-configured', note: 'In-App-Benachrichtigungen wurden angelegt. Push benötigt zusätzlich einen FCM-Server-Key und registrierte Android-Geräte.' });
+  res.json({ published: true, notifiedUsers: notificationsCreated ? uniqueUsers.length : 0, notificationsCreated, sha256: releaseIntegrity.sha256 || null, fileSize: releaseIntegrity.file_size || null, push: 'not-configured', note: 'In-App-Benachrichtigungen werden angelegt. Push benötigt zusätzlich FCM und registrierte Android-Geräte.' });
 }));
 
 app.use((error, _req, res, _next) => {
