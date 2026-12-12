@@ -1,0 +1,12 @@
+{
+  "id": "/Pookalories/",
+  "name": "Pookalories",
+  "short_name": "Pookalories",
+  "description": "Dein kostenloses Ernährungstagebuch.",
+  "start_url": "/Pookalories/",
+  "scope": "/Pookalories/",
+  "display": "standalone",
+  "background_color": "#8B5CE6",
+  "theme_color": "#8B5CE6",
+  "icons": []
+}

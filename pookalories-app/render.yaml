@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: pookalories-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGIN
+        value: https://pookalories.github.io
+      - key: AI_REQUESTS_PER_MINUTE
+        value: "8"
+      - key: AI_CHAT_MAX_OUTPUT_TOKENS
+        value: "1400"
