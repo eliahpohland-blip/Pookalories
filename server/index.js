@@ -562,8 +562,8 @@ app.post('/api/ai/recipe-ideas', aiLimiter, async (req, res) => {
       model: requestModel,
       messages: [
         { role: 'system', content: [
-          'Du bist Pookie, Rezeptassistent in Pookalories. Erstelle genau vier unkomplizierte, unterschiedliche Rezepte: Frühstück, Mittagessen, Abendessen und Snack.',
-          'Antworte auf Deutsch und ausschließlich im JSON-Schema. Nutze Zutaten aus normalen Supermärkten, für eine Person, 3 bis 6 Zutaten und 2 bis 4 kurze Zubereitungsschritte pro Rezept.',
+          'Du bist Pookie, Rezeptassistent in Pookalories. Erstelle genau sieben abwechslungsreiche, unterschiedliche Rezepte. Verteile sie sinnvoll auf Frühstück, Mittagessen, Abendessen und Snack; mehrere Optionen pro Mahlzeitenart sind ausdrücklich erwünscht.',
+          'Antworte auf Deutsch und ausschließlich im JSON-Schema. Nutze Zutaten aus normalen Supermärkten, für eine Person, 3 bis 8 Zutaten und 2 bis 5 kurze Zubereitungsschritte pro Rezept.',
           'Gib grobe Nährwerte pro Portion an. Beachte Kalorien- und Proteinziel als Orientierung; keine Crash-Diäten oder medizinischen Versprechen.',
           'Halte die Antwort kompakt. Die vier Rezepte müssen klar unterschiedliche Mahlzeiten sein. Gib in flexibleTip einen einfachen Austausch an.',
           veganOnly ? 'Alle Rezepte müssen strikt vegan sein: keine tierischen Zutaten, auch keine Milch, Eier, Honig, Butter, Käse oder tierischen Brühen.' : 'Kennzeichne jedes Rezept ehrlich mit isVegan true oder false. Wenn möglich, mische vegane und nicht-vegane Ideen.',
@@ -577,14 +577,14 @@ app.post('/api/ai/recipe-ideas', aiLimiter, async (req, res) => {
     if (!raw) return res.status(502).json({ error: 'Pookie hat keine Rezeptideen zurückgegeben.' });
     const parsed = JSON.parse(raw);
     const meals = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack'];
-    const recipes = Array.isArray(parsed.recipes) ? parsed.recipes.slice(0, 4).filter(item =>
+    const recipes = Array.isArray(parsed.recipes) ? parsed.recipes.slice(0, 7).filter(item =>
       meals.includes(item.meal) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan) && typeof item.title === 'string' && item.title.length <= 100 && typeof item.description === 'string' && item.description.length <= 260 && typeof item.flexibleTip === 'string' && item.flexibleTip.length <= 260 &&
       Number.isFinite(item.prepMinutes) && item.prepMinutes >= 1 && item.prepMinutes <= 240 &&
       ['kcal', 'proteinG', 'carbsG', 'fatG'].every(key => Number.isFinite(item[key]) && item[key] >= 0 && item[key] <= 3000) &&
       Array.isArray(item.ingredients) && item.ingredients.length >= 2 && item.ingredients.length <= 15 && item.ingredients.every(value => typeof value === 'string' && value.length <= 160) &&
       Array.isArray(item.steps) && item.steps.length >= 2 && item.steps.length <= 7 && item.steps.every(value => typeof value === 'string' && value.length <= 300)
     ) : [];
-    if (recipes.length !== 4 || new Set(recipes.map(item => item.meal)).size !== 4) return res.status(502).json({ error: 'Die Rezeptantwort war unvollständig. Bitte erneut versuchen.' });
+    if (recipes.length !== 7 || new Set(recipes.map(item => item.meal)).size < 3) return res.status(502).json({ error: 'Die Rezeptantwort war unvollständig. Bitte erneut versuchen.' });
     return res.json({ recipes });
   } catch (error) {
     console.error('Pookalories recipe ideas failed:', error?.message || error);
