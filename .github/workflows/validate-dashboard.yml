@@ -20,8 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: feature/dashboard-layout-quests-calendar
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -38,6 +36,17 @@ jobs:
       - name: Build responsive web app
         working-directory: pookalories-app
         run: npm run build -- --base=/Pookalories/
+      - name: Publish web version to GitHub Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: pookalories-app/dist
+          force_orphan: true
+      - name: Rebuild app with relative asset paths for Android
+        working-directory: pookalories-app
+        run: npm run build
       - name: Generate Android project
         working-directory: pookalories-app
         run: npx cap add android
@@ -128,14 +137,6 @@ jobs:
           npx cap sync android
           cd android
           ./gradlew assembleDebug
-      - name: Publish web version to GitHub Pages
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: gh-pages
-          publish_dir: pookalories-app/dist
-          force_orphan: true
       - name: Upload web build and Android APK
         uses: actions/upload-artifact@v4
         with:
