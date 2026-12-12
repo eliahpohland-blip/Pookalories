@@ -4015,3 +4015,27 @@ print('Applied Pookalories 0.10.5: Pookie mascot branding, web manifest and icon
 # Trigger 0.10.5 build with the synchronized workflow version and generated Pookie launcher assets.
 
 # Trigger corrected PWA icon publishing paths for the Pookalories 0.10.5 release.
+
+
+# 0.10.8: remove the Capgo OTA updater completely; keep @capgo/capacitor-health
+# because it is the separate Health Connect integration.
+package = json.loads(package_path.read_text())
+package.get("dependencies", {}).pop("@capgo/capacitor-updater", None)
+package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
+
+main = main_path.read_text()
+main = replace_once(
+    main,
+    "\\nimport LiveUpdateManager from './components/LiveUpdateManager';",
+    "",
+    "remove root-level live updater import",
+)
+main = replace_once(
+    main,
+    "<><App /><LiveUpdateManager /></>",
+    "<App />",
+    "remove root-level live updater mount",
+)
+main_path.write_text(main)
+(root / "src/components/LiveUpdateManager.tsx").unlink(missing_ok=True)
+print("Removed Capgo OTA updater package, component and app mount; Health Connect remains enabled.")
