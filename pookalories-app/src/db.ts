@@ -61,7 +61,7 @@ function announceLocalDataChange() {
   }
 }
 
-for (const table of [db.profile, db.preferences, db.foods, db.diaryEntries, db.waterEntries, db.weightEntries, db.chatMessages, db.trainingPreferences, db.trainingPlans, db.workoutSessions]) {
+for (const table of [db.profile, db.preferences, db.foods, db.diaryEntries, db.waterEntries, db.weightEntries, db.chatMessages, db.trainingPreferences, db.trainingPlans, db.workoutSessions, db.stepSummaries]) {
   table.hook('creating', () => announceLocalDataChange());
   table.hook('updating', () => announceLocalDataChange());
   table.hook('deleting', () => announceLocalDataChange());
