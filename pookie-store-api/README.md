@@ -25,4 +25,4 @@ Every account action validates the Supabase access token with Auth. Publishing, 
 
 ## Current boundary
 
-Publishing creates durable in-app notifications for users who registered an installation. Actual Android push notifications are not yet sent; they require Firebase Cloud Messaging credentials and a device-token registration flow in the Android app. APK hash verification and signing-certificate verification should be added before broad public distribution.
+Publishing creates durable in-app notifications for users who registered an installation. Actual Android push notifications are not yet sent; they require Firebase Cloud Messaging credentials and a device-token registration flow in the Android app. The API calculates and stores a SHA-256 hash and file size when publishing an APK and performs a basic ZIP-header check. This does not verify the APK signing certificate or package identity; add `apksigner`/Android build-tool verification before broad public distribution.
