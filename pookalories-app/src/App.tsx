@@ -256,8 +256,7 @@ function App() {
   const visibleRecipeIdeas = recipeIdeas.length ? recipeIdeas : (veganOnly ? fallbackVeganRecipes : fallbackRecipes);
   const rotation = getRecipeRotation(clockNow);
   const veganFeature = getDailyVeganFeature(rotation.meal, today());
-  const activeRecipeIdeas = visibleRecipeIdeas.filter(item => item.meal === rotation.meal && (!veganOnly || item.isVegan));
-  const recipesForPage = [...activeRecipeIdeas.filter(item => item.title !== veganFeature.title), veganFeature];
+  const recipesForPage = [veganFeature, ...visibleRecipeIdeas.filter(item => item.title !== veganFeature.title && (!veganOnly || item.isVegan))].slice(0, 7);
 
   async function refreshSavedFoods() {
     setSavedFoods(await getSavedFoods());
@@ -462,13 +461,13 @@ function App() {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached) as RecipeIdea[];
-          if (Array.isArray(parsed) && parsed.length === 4 && mealTypes.every(type => parsed.some(item => item.meal === type))) { setRecipeIdeas(parsed); return; }
+          if (Array.isArray(parsed) && parsed.length === 7 && mealTypes.every(type => parsed.some(item => item.meal === type))) { setRecipeIdeas(parsed); return; }
         }
       } catch { /* Beschädigter Cache wird ignoriert und neu geladen. */ }
     }
     if (!getAiApiKey()) {
       setRecipeIdeas(veganOnly ? fallbackVeganRecipes : fallbackRecipes);
-      setRecipeError('Pookie zeigt dir vier Basisrezepte. Mit einem Gemini-Key kannst du zusätzlich persönliche Rezeptideen generieren.');
+      setRecipeError('Pookie zeigt dir sieben Basisrezepte. Mit einem Gemini-Key kannst du zusätzlich persönliche Rezeptideen generieren.');
       return;
     }
     setRecipeLoading(true); setRecipeError('');
@@ -486,13 +485,13 @@ function App() {
       const data = await response.json() as { recipes?: RecipeIdea[]; error?: string };
       if (!response.ok) throw new Error(data.error || 'Rezeptideen sind gerade nicht verfügbar.');
       const validMeals = new Set<MealType>(mealTypes);
-      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 4) : [];
-      if (valid.length !== 4) throw new Error('Die KI hat nicht alle vier Rezeptideen vollständig zurückgegeben.');
+      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 7) : [];
+      if (valid.length !== 7) throw new Error('Die KI hat nicht alle sieben Rezeptideen vollständig zurückgegeben.');
       setRecipeIdeas(valid);
       try { localStorage.setItem(cacheKey, JSON.stringify(valid)); } catch { /* Rezeptideen bleiben im React-State verfügbar. */ }
     } catch (error) {
       setRecipeIdeas(current => current.length ? current : fallbackRecipes);
-      setRecipeError(`${error instanceof Error ? error.message : 'Rezeptideen konnten nicht geladen werden.'} Vier Basisrezepte bleiben verfügbar.`);
+      setRecipeError(`${error instanceof Error ? error.message : 'Rezeptideen konnten nicht geladen werden.'} Sieben Basisrezepte bleiben verfügbar.`);
     } finally { setRecipeLoading(false); }
   }
   function useRecipeIdea(recipe: RecipeIdea) {
@@ -1064,7 +1063,7 @@ function App() {
       </header>
       <div className={page === 'settings' ? 'auth-panel-visible' : 'auth-panel-hidden'}><AuthPanel/></div>
       {page === 'dashboard' && <><WeekCalendar selectedDate={selectedDate} trackedDates={trackedDates} onSelect={setSelectedDate} onToday={() => setSelectedDate(today())}/><DailyQuestsWidget/></>}
-      {page === 'dashboard' && <Dashboard layout={dashboardLayout} profile={profile} totals={totals} entries={entries} water={waterToday} waterBottles={waterEntries.length} onNavigate={setPage} onAddWater={addWater} onQuickAdd={() => setPage('diary')} onOpenMeal={(mealType) => { setSelectedMeal(mealType); setPage('meal-detail'); }} recipes={visibleRecipeIdeas} recipesLoading={recipeLoading} recipesError={recipeError} onRecipes={() => setPage('recipes')} onUseRecipe={useRecipeIdea}/>}
+      {page === 'dashboard' && <Dashboard layout={dashboardLayout} profile={profile} totals={totals} entries={entries} workouts={workoutsForDay} water={waterToday} waterBottles={waterEntries.length} onNavigate={setPage} onAddWater={addWater} onQuickAdd={() => setPage('diary')} onOpenMeal={(mealType) => { setSelectedMeal(mealType); setPage('meal-detail'); }} recipes={visibleRecipeIdeas} recipesLoading={recipeLoading} recipesError={recipeError} onRecipes={() => setPage('recipes')} onUseRecipe={useRecipeIdea}/>}
       {page === 'meal-detail' && <MealDetailPage meal={selectedMeal} selectedDate={selectedDate} entries={entries.filter(entry => entry.meal === selectedMeal)} onBack={() => setPage('dashboard')} onAddDescribed={() => { setMeal(selectedMeal); setMealDescription(''); setPage('diary'); }} onAddFood={() => { setMeal(selectedMeal); setSearchText(''); setPage('foods'); }} onDelete={deleteEntry}/>}
       {page === 'diary' && <DiaryPage selectedDate={selectedDate} recentEntryId={recentEntryId} entries={entries} totals={totals} onDelete={deleteEntry} onAdd={() => setPage('foods')} mealDescription={mealDescription} setMealDescription={value => { mealAnalysisRequest.current += 1; setMealAiAnalyzing(false); setMealDescription(value); setMealEstimate(null); setMealSuggestionLookups({}); setMealAiMessage(''); }} meal={meal} setMeal={setMeal} estimate={mealEstimate} onAnalyze={analyzeMealDescription} analyzing={mealAiAnalyzing} aiMessage={mealAiMessage} onUpdateComponent={updateEstimatedComponent} onSaveEstimatedMeal={addEstimatedMealToDiary} suggestions={mealSuggestionLookups} onSearchUnknown={searchUnknownMealTerm} onUseSuggestion={useUnknownMealSuggestion} photoPreview={mealPhotoPreview} onPhotoSelected={analyzeMealPhoto} onClearPhoto={() => setMealPhotoPreview('')} onBarcodeDetected={handleBarcodeDetected}/>}
       {page === 'mascot' && <CommunityHub onOpenDiary={() => { markCommunityAction(today(), 'diary-viewed'); setPage('diary'); }} onOpenRecipes={() => setPage('recipes')} onOpenFriends={() => setPage('friends')}/>}
@@ -1100,10 +1099,11 @@ function NavButton({ active, icon: Icon, label, onClick }: { active: boolean; ic
   return <button className={`nav-button ${active ? 'active' : ''}`} onClick={onClick}><Icon size={18}/><span>{label}</span></button>;
 }
 
-function Dashboard({ layout, profile, totals, entries, water, waterBottles, onNavigate, onAddWater, onQuickAdd, onOpenMeal, recipes, recipesLoading, recipesError, onRecipes, onUseRecipe }: {
-  layout: DashboardLayout; profile: Profile; totals: DailyTotals; entries: DiaryEntry[]; water: number; waterBottles: number; onNavigate: (p: Page) => void; onAddWater: (amount: number) => void; onQuickAdd: () => void; onOpenMeal: (meal: MealType) => void; recipes: RecipeIdea[]; recipesLoading: boolean; recipesError: string; onRecipes: () => void; onUseRecipe: (recipe: RecipeIdea) => void;
+function Dashboard({ layout, profile, totals, entries, workouts, water, waterBottles, onNavigate, onAddWater, onQuickAdd, onOpenMeal, recipes, recipesLoading, recipesError, onRecipes, onUseRecipe }: {
+  layout: DashboardLayout; profile: Profile; totals: DailyTotals; entries: DiaryEntry[]; workouts: WorkoutSession[]; water: number; waterBottles: number; onNavigate: (p: Page) => void; onAddWater: (amount: number) => void; onQuickAdd: () => void; onOpenMeal: (meal: MealType) => void; recipes: RecipeIdea[]; recipesLoading: boolean; recipesError: string; onRecipes: () => void; onUseRecipe: (recipe: RecipeIdea) => void;
 }) {
   const remaining = Math.max(0, profile.calorieGoal - totals.kcal); const percent = Math.min(100, totals.kcal / Math.max(1, profile.calorieGoal) * 100);
+  const workoutKcal = workouts.reduce((sum, item) => sum + item.activeKcal, 0);
   const mealIcons = ['☀', '◉', '☾', '♡'];
   const macros = [
     { name: 'Protein', value: totals.proteinG, goal: profile.proteinGoalG, unit: 'g', color: 'var(--purple)' },
@@ -1112,7 +1112,7 @@ function Dashboard({ layout, profile, totals, entries, water, waterBottles, onNa
   ];
   return <div className={'dashboard-grid dashboard-layout-' + layout}>
     <div className="dashboard-left">
-      <section className="card calorie-card" data-pookalories-tour="calories"><div className="calorie-layout"><div className="calorie-ring"><svg viewBox="0 0 160 160"><circle className="ring-track" cx="80" cy="80" r="70"/><circle className="ring-value" cx="80" cy="80" r="70" style={{ strokeDashoffset: 440 - 440 * percent / 100 }}/></svg><div className="ring-center"><strong>{fmt(remaining)}</strong><span>kcal übrig</span></div></div><div className="calorie-copy"><div className="eyebrow">DEIN TAGESZIEL</div><h2>Du bist auf deinem Weg.</h2><p>Jeder kleine Schritt zählt. Bleib dran!</p><div className="stats-row"><Stat value={fmt(totals.kcal)} label="Gegessen"/><Stat value="0" label="Aktivität"/><Stat value={fmt(profile.calorieGoal)} label="Tagesziel"/></div></div></div></section>
+      <section className="card calorie-card" data-pookalories-tour="calories"><div className="calorie-layout"><div className="calorie-ring"><svg viewBox="0 0 160 160"><circle className="ring-track" cx="80" cy="80" r="70"/><circle className="ring-value" cx="80" cy="80" r="70" style={{ strokeDashoffset: 440 - 440 * percent / 100 }}/></svg><div className="ring-center"><strong>{fmt(remaining)}</strong><span>kcal übrig</span></div></div><div className="calorie-copy"><div className="eyebrow">DEIN TAGESZIEL</div><h2>Du bist auf deinem Weg.</h2><p>Jeder kleine Schritt zählt. Bleib dran!</p><div className="stats-row"><Stat value={fmt(totals.kcal)} label="Gegessen"/><Stat value={fmt(workoutKcal)} label="Aktivität · kcal"/><Stat value={fmt(profile.calorieGoal)} label="Tagesziel"/></div></div></div></section>
       <section className="card"><CardHeader title="Deine Makros" eyebrow="HEUTE"/><div className="macro-grid">{macros.map(m => <div className="macro-card" key={m.name}><span className="macro-label"><i style={{ background: m.color }}/> {m.name}</span><b>{fmt(m.value)} g</b><small>Ziel: {fmt(m.goal)} g</small><div className="progress-track"><div className="progress-fill" style={{ width: `${Math.min(100, m.value / Math.max(m.goal, 1) * 100)}%`, background: m.color }}/></div></div>)}</div></section>
       <section className="card"><CardHeader title="Deine Mahlzeiten" eyebrow={`${entries.length} EINTRÄGE`}/><div className="meal-list">{mealTypes.map((meal, i) => { const items = entries.filter(e => e.meal === meal); const kcal = items.reduce((s,e) => s + e.kcal, 0); return <button type="button" className="meal-row meal-row-button" key={meal} onClick={() => onOpenMeal(meal)} aria-label={meal + " öffnen"}><div className="meal-icon">{mealIcons[i]}</div><div className="meal-info"><b>{meal}</b><span>{items.length ? items.map(e => e.foodName).join(', ') : 'Noch nichts eingetragen'}</span></div><b className="meal-calories">{items.length ? `${fmt(kcal)} kcal` : '–'}</b><ChevronRight size={16} className="meal-row-chevron"/></button>; })}</div><button className="outline-action" onClick={onQuickAdd}><Plus size={16}/> Mahlzeit beschreiben</button></section>
       <section className="card daily-recipe-card"><div className="recipe-section-heading"><div><div className="eyebrow">INSPIRATION FÜR HEUTE</div><h2>Was könnte ich essen?</h2><p>Eine Idee für jede Mahlzeit – ganz ohne langes Überlegen.</p></div><button className="icon-button" onClick={onRecipes} aria-label="Alle Rezeptideen öffnen"><ChevronRight size={18}/></button></div>{recipesLoading && <div className="recipe-loading"><Sparkles size={16}/> Pookie stellt Ideen zusammen …</div>}{recipesError && <div className="recipe-error"><span>{recipesError}</span><button className="text-action" onClick={onRecipes}>Rezeptideen öffnen</button></div>}{recipes.map(recipe => <div className="daily-recipe-row" key={recipe.meal}><div className="daily-recipe-copy"><span>{recipe.meal}</span><b>{recipe.title}</b><small><Clock3 size={12}/> {recipe.prepMinutes} Min. · {fmt(recipe.kcal)} kcal</small></div><button className="recipe-open-button" onClick={() => onUseRecipe(recipe)} aria-label={`${recipe.title} übernehmen`}><ChevronRight size={17}/></button></div>)}<button className="outline-action" onClick={onRecipes}><ChefHat size={16}/> Alle Rezeptideen ansehen</button></section>
@@ -1360,7 +1360,7 @@ function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, o
       <button className="primary-button" onClick={onRefresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spin-icon' : ''}/>{loading ? 'Neue Ideen …' : 'Neue Ideen'}</button>
     </div>
     <p className="recipes-rotation-note">Ein einfaches veganes Haushaltsgericht ist in jeder Tagesrotation dabei. Öffne ein Rezept für genaue Zutatenmengen und die Schritt-für-Schritt-Anleitung.</p>
-    {loading && <div className="recipe-loading" role="status"><Sparkles size={16}/> Pookie erstellt passendere Ideen. Die vier Basisrezepte bleiben währenddessen verfügbar …</div>}
+    {loading && <div className="recipe-loading" role="status"><Sparkles size={16}/> Pookie erstellt sieben passende Ideen. Die Basisrezepte bleiben währenddessen verfügbar …</div>}
     {error && <div className="recipe-error"><span>{error}</span><button className="text-action" onClick={onRefresh}>Erneut versuchen</button></div>}
     <div className="recipe-grid">{recipes.map(recipe => { const isOpen = expanded.includes(recipe.title); return <section className={'card recipe-card' + (recipe.featuredVegan ? ' recipe-vegan-feature' : '')} key={recipe.title}>
       <div className="recipe-card-top"><span className="recipe-meal-tag">{recipe.featuredVegan ? 'VEGANE HAUSHALTS-IDEE' : recipe.meal}</span><span className="recipe-time"><Clock3 size={13}/> {recipe.prepMinutes} Min.</span></div>
@@ -1370,7 +1370,7 @@ function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, o
       {isOpen && <div className="recipe-details"><div><b>Zutaten</b><ul>{recipe.ingredients.map((item, index) => <li key={`${recipe.meal}-i-${index}`}>{item}</li>)}</ul></div><div><b>So geht’s</b><ol>{recipe.steps.map((item, index) => <li key={`${recipe.meal}-s-${index}`}>{item}</li>)}</ol></div><p className="recipe-flex-tip"><Sparkles size={14}/>{recipe.flexibleTip}</p></div>}
       <button className="primary-button recipe-use-button" onClick={() => onUse(recipe)}><Plus size={15}/> Als Mahlzeit übernehmen</button>
     </section>; })}</div>
-    {!loading && !recipes.length && !error && <section className="card"><EmptyState title="Noch keine Rezeptideen" text="Lass Pookie vier Vorschläge zusammenstellen."/><button className="primary-button" onClick={onRefresh}>Rezeptideen erstellen</button></section>}
+    {!loading && !recipes.length && !error && <section className="card"><EmptyState title="Noch keine Rezeptideen" text="Lass Pookie sieben Vorschläge zusammenstellen."/><button className="primary-button" onClick={onRefresh}>Rezeptideen erstellen</button></section>}
     <p className="source-note">Nährwerte sind KI-basierte Orientierungswerte. Wenn du ein Rezept übernimmst, analysiert Pookie die Zutaten noch einmal für dein Tagebuch. Prüfe Mengen und Zutaten vor dem Speichern.</p>
   </div>;
 }
