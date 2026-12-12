@@ -1,5 +1,5 @@
 import type { CommunityState, DiaryEntry, FoodProduct, WaterEntry, WorkoutSession } from '../types';
-import { getCommunityState, saveCommunityState } from './communityState';
+import { getCommunityState, saveCommunityState } from './communityState.ts';
 
 export type DailyQuestTask = { id: string; title: string; description: string; done: boolean; category: string };
 export type DailyQuestSnapshot = {
