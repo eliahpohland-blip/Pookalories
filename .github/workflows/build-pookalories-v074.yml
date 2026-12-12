@@ -250,20 +250,8 @@ jobs:
           publish_dir: pookalories-app/dist
           force_orphan: true
 
-      - name: Publish backend source to Render branch
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          cd pookalories-app
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b render-deploy
-          git add -A
-          git commit -m "Deploy Pookalories 0.10.3 backend source"
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin render-deploy
+      # Backend deployment is managed separately. Do not force-push the
+      # shared render-deploy branch: it also serves the Pookie Store static site.
 
       - name: Upload installable Android APK
         uses: actions/upload-artifact@v4
