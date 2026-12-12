@@ -19,7 +19,7 @@ services:
       - key: STORE_ADMIN_USER_IDS
         sync: false
       - key: STORE_CORS_ORIGINS
-        value: https://pookalories.github.io
+        value: https://pookalories.github.io,https://localhost,http://localhost:5173
       - key: STORE_RELEASE_BUCKET
         value: store-releases
   - type: web
