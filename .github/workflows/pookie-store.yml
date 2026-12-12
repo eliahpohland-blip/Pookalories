@@ -1,0 +1,39 @@
+name: Pookie Store API checks
+
+on:
+  pull_request:
+    branches: [render-deploy]
+    paths:
+      - 'pookie-store/**'
+      - 'pookie-store-api/**'
+      - 'supabase/migrations/*pookie_store*'
+      - 'render.yaml'
+  push:
+    branches: [feature/pookie-store-foundation]
+    paths:
+      - 'pookie-store/**'
+      - 'pookie-store-api/**'
+      - 'supabase/migrations/*pookie_store*'
+      - 'render.yaml'
+
+jobs:
+  store-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pookie-store-api/package.json
+      - name: Check JavaScript syntax
+        run: |
+          node --check pookie-store-api/index.js
+          node --check pookie-store/app.js
+      - name: Install and build Pookalories app
+        run: |
+          npm ci
+          npm run build
+      - name: Install Store API dependencies
+        working-directory: pookie-store-api
+        run: npm install --omit=dev

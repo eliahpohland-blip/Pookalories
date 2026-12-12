@@ -5,15 +5,6 @@ const config: CapacitorConfig = {
   appName: 'Pookalories',
   webDir: 'dist',
   server: { androidScheme: 'https' },
-  plugins: {
-    CapacitorUpdater: {
-      appId: 'de.pookalories.app',
-      autoUpdate: 'off',
-      appReadyTimeout: 20000,
-      version: '0.10.7',
-      resetWhenUpdate: false,
-    },
-  },
 };
 
 export default config;

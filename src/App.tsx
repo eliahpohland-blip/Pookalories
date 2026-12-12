@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Users } from 'lucide-react';
 import MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';
 import CommunityHub from './components/CommunityHub';
@@ -137,9 +136,6 @@ function App() {
   // This avoids making the first diary lookup pay the cold-start delay.
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
-      void CapacitorUpdater.notifyAppReady().catch(error => {
-        console.warn('Pookalories updater ready acknowledgement failed:', error);
-      });
     }
   }, []);
 
