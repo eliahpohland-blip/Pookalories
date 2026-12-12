@@ -1143,3 +1143,19 @@ button,input,textarea,select{max-width:100%}
   .dashboard-layout-compact .calorie-ring{width:106px;height:106px}
   .dashboard-layout-focus .calorie-ring{width:126px;height:126px}
 }
+
+
+/* Friends & ranking: podium hierarchy, clear personal highlight and compact responsive rows. */
+.friends-podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;margin:14px 0 16px}
+.friends-podium-card{display:grid;justify-items:center;align-content:start;gap:7px;min-width:0;min-height:174px;padding:13px 9px 12px;border:1px solid var(--line);border-radius:15px;background:var(--bg);text-align:center}
+.friends-podium-card.place-1{min-height:194px;padding-top:18px;border-color:color-mix(in srgb,var(--purple) 42%,var(--line));background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--purple) 18%,transparent),transparent 72%),var(--surface);box-shadow:0 10px 28px color-mix(in srgb,var(--purple) 10%,transparent)}
+.friends-podium-card.is-self{outline:2px solid color-mix(in srgb,var(--purple) 42%,transparent);outline-offset:2px}
+.friends-podium-medal{display:grid;place-items:center;min-height:22px;color:var(--purple);font-size:12px;font-weight:950}
+.friends-podium-card.place-1 .friends-podium-medal{width:30px;height:30px;border-radius:10px;background:var(--purple-soft)}
+.friends-podium-avatar{display:grid;place-items:center;width:44px;height:44px;border:2px solid var(--line);border-radius:15px;background:var(--purple-soft);color:var(--purple);font-size:13px;font-weight:950}
+.friends-podium-card.place-1 .friends-podium-avatar{width:52px;height:52px;border-radius:17px;font-size:15px}
+.friends-podium-card>b{max-width:100%;overflow-wrap:anywhere;font-size:11px}
+.friends-podium-card>strong{font-size:16px;color:var(--purple);font-variant-numeric:tabular-nums}
+.friends-podium-card>small{font-size:9px;line-height:1.4;color:var(--muted)}
+.friends-rank-row.is-self{border-color:color-mix(in srgb,var(--purple) 40%,var(--line));background:var(--purple-soft)}
+@media(max-width:570px){.friends-podium{gap:6px}.friends-podium-card{min-height:160px;padding:11px 6px}.friends-podium-card.place-1{min-height:178px}.friends-podium-avatar{width:38px;height:38px}.friends-podium-card>b{font-size:10px}.friends-podium-card>small{font-size:8px}}

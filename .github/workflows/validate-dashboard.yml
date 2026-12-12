@@ -33,6 +33,10 @@ jobs:
       - name: Run parser, fitness and daily quest tests
         working-directory: pookalories-app
         run: npm run test:meal-parser
+
+      - name: Validate backend JavaScript syntax
+        working-directory: pookalories-app
+        run: node --check server/index.js
       - name: Build responsive web app
         working-directory: pookalories-app
         run: npm run build -- --base=/Pookalories/

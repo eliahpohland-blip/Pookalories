@@ -210,3 +210,21 @@ test('erkennt bekannte Lebensmittel in ganzen Sätzen ohne KI und gruppiert nur 
   assert.ok(estimate.components.some(component => component.foodName === 'Banane'));
   assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
 });
+
+
+test('KI kann einen lokalen Treffer anhand des Satzkontexts präzisieren, ohne Portion oder Nährwerte zu verändern', async () => {
+  const { mergeAiMealEstimate } = await import('../src/lib/mealEstimator.ts');
+  const local = estimateMealFromText('200 g Skyr');
+  const original = local.components.find(component => component.foodName === 'Skyr natur');
+  assert.ok(original);
+  const merged = mergeAiMealEstimate(local, {
+    components: [],
+    unmatched: [],
+    renamedDetected: [{ detectedName: 'Skyr natur', name: 'Vanille-Skyr' }],
+  });
+  const renamed = merged.components.find(component => component.foodName === 'Vanille-Skyr');
+  assert.ok(renamed);
+  assert.equal(renamed.grams, original.grams);
+  assert.equal(renamed.kcal, original.kcal);
+  assert.equal(merged.components.length, local.components.length);
+});

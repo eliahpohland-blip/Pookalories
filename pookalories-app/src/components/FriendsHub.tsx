@@ -186,7 +186,16 @@ export default function FriendsHub() {
     </section>
     <section className="card friends-ranking-card"><div className="community-card-heading"><div><p className="eyebrow">SCORE-VERGLEICH</p><h3>Rangliste</h3></div><Crown size={22}/></div>
       <div className="community-tabs friends-period-tabs"><button className={period === 'day' ? 'active' : ''} onClick={() => setPeriod('day')}>Heute</button><button className={period === 'week' ? 'active' : ''} onClick={() => setPeriod('week')}>Woche</button><button className={period === 'month' ? 'active' : ''} onClick={() => setPeriod('month')}>Monat</button></div>
-      {rankings.length ? <div className="friends-ranking-list">{rankings.map((item, index) => <div className="friends-rank-row" key={item.id}><span className="friends-rank-number">{index === 0 ? '👑' : index + 1}</span><div><b>{item.name}{item.id === userId ? ' (Du)' : ''}</b><small>{period === 'day' ? 'Bestwert ' + item.best + '/10' : item.days + ' aktive Tage · Ø ' + item.average + '/10'}</small></div><strong>{item.score}{period === 'day' ? '/10' : ' Pkt.'}</strong></div>)}</div> : <p className="community-soft-note">Sobald ihr Scores gesammelt habt, erscheinen sie hier.</p>}
+      {rankings.length ? <>
+        <div className="friends-podium">{rankings.slice(0, 3).map((item, index) => <article className={`friends-podium-card place-${index + 1} ${item.id === userId ? 'is-self' : ''}`} key={item.id}>
+          <span className="friends-podium-medal">{index === 0 ? <Crown size={17}/> : '#' + (index + 1)}</span>
+          <span className="friends-podium-avatar">{item.name.trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase()}</span>
+          <b>{item.name}{item.id === userId ? ' (Du)' : ''}</b>
+          <strong>{item.score}{period === 'day' ? '/10' : ' Pkt.'}</strong>
+          <small>{period === 'day' ? 'Bestwert ' + item.best + '/10' : item.days + ' aktive Tage · Ø ' + item.average + '/10'}</small>
+        </article>)}</div>
+        {rankings.length > 3 && <div className="friends-ranking-list">{rankings.slice(3).map((item, index) => <div className={`friends-rank-row ${item.id === userId ? 'is-self' : ''}`} key={item.id}><span className="friends-rank-number">{index + 4}</span><div><b>{item.name}{item.id === userId ? ' (Du)' : ''}</b><small>{period === 'day' ? 'Bestwert ' + item.best + '/10' : item.days + ' aktive Tage · Ø ' + item.average + '/10'}</small></div><strong>{item.score}{period === 'day' ? '/10' : ' Pkt.'}</strong></div>)}</div>}
+      </> : <p className="community-soft-note">Sobald ihr Scores gesammelt habt, erscheinen sie hier.</p>}
     </section>
     <p className="friends-privacy-note"><ShieldCheck size={15}/> Es werden ausschließlich Anzeigename, Freundescode, Maskottchen-Level und Tracking-Score geteilt. Lebensmittel, Kalorien, Gewicht und Tagebucheinträge bleiben privat.</p>
   </div>;
