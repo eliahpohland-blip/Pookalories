@@ -16,7 +16,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 # Version and dependencies.
 package = json.loads(package_path.read_text())
-package["version"] = "0.10.6"
+package["version"] = "0.10.7"
 deps = package.setdefault("dependencies", {})
 deps["three"] = "^0.170.0"
 deps["@capacitor-community/speech-recognition"] = "^7.0.1"
@@ -26,7 +26,7 @@ deps["@capgo/capacitor-updater"] = "7.53.0"
 dev_deps = package.setdefault("devDependencies", {})
 dev_deps["@types/three"] = "^0.170.0"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
-if package["version"] != "0.10.6" or deps["@capgo/capacitor-updater"] != "7.53.0":
+if package["version"] != "0.10.7" or deps["@capgo/capacitor-updater"] != "7.53.0":
     raise SystemExit("Android build version guard failed")
 
 # Reusable capture controls: photo picker, speech recognition and live barcode scanner.
@@ -3515,7 +3515,7 @@ const config: CapacitorConfig = {
       appId: 'de.pookalories.app',
       autoUpdate: 'off',
       appReadyTimeout: 20000,
-      version: '0.10.6',
+      version: '0.10.7',
       resetWhenUpdate: false,
     },
   },
@@ -3859,7 +3859,7 @@ print('Applied Pookalories 0.10.4: Capacitor 7-compatible live-update engine, sa
 
 # 0.10.5: Pookie mascot branding for Android launcher and PWA.
 package = json.loads(package_path.read_text())
-package["version"] = "0.10.6"
+package["version"] = "0.10.7"
 package.setdefault("devDependencies", {})["@capacitor/assets"] = "^4.0.0"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
 
