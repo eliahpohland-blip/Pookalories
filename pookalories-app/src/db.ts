@@ -77,7 +77,7 @@ export async function initializeDatabase() {
         createdAt: now(), updatedAt: now(),
       });
     }
-    if (!(await db.preferences.get('local'))) await db.preferences.put({ id: 'local', theme: 'light' });
+    if (!(await db.preferences.get('local'))) await db.preferences.put({ id: 'local', theme: 'light', dashboardLayout: 'balanced' });
   });
 }
 
