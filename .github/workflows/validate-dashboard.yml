@@ -1,0 +1,82 @@
+name: Validate dashboard feature branch
+on:
+  push:
+    branches: [feature/dashboard-layout-quests-calendar]
+    paths:
+      - pookalories-app/**
+      - .github/workflows/validate-dashboard.yml
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/dashboard-layout-quests-calendar
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: pookalories-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install dependencies
+        working-directory: pookalories-app
+        run: npm install --no-audit --no-fund
+      - name: Run parser, fitness and daily quest tests
+        working-directory: pookalories-app
+        run: npm run test:meal-parser
+      - name: Build responsive web app
+        working-directory: pookalories-app
+        run: npm run build -- --base=/Pookalories/
+      - name: Generate Android project
+        working-directory: pookalories-app
+        run: npx cap add android
+      - name: Register Android OAuth deep link
+        working-directory: pookalories-app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          android = '{http://schemas.android.com/apk/res/android}'
+          tree = ET.parse(path)
+          root = tree.getroot()
+          target = None
+          for activity in root.iter('activity'):
+              for intent_filter in activity.findall('intent-filter'):
+                  actions = [node.get(android + 'name') for node in intent_filter.findall('action')]
+                  categories = [node.get(android + 'name') for node in intent_filter.findall('category')]
+                  if 'android.intent.action.MAIN' in actions and 'android.intent.category.LAUNCHER' in categories:
+                      target = activity
+                      break
+              if target is not None: break
+          if target is None: raise SystemExit('Android launcher activity not found')
+          already = any(data.get(android+'scheme')=='pookalories' and data.get(android+'host')=='auth' and data.get(android+'path')=='/callback' for f in target.findall('intent-filter') for data in f.findall('data'))
+          if not already:
+              intent = ET.SubElement(target, 'intent-filter')
+              ET.SubElement(intent, 'action', {android+'name':'android.intent.action.VIEW'})
+              ET.SubElement(intent, 'category', {android+'name':'android.intent.category.DEFAULT'})
+              ET.SubElement(intent, 'category', {android+'name':'android.intent.category.BROWSABLE'})
+              ET.SubElement(intent, 'data', {android+'scheme':'pookalories',android+'host':'auth',android+'path':'/callback'})
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          PY
+      - name: Sync Capacitor and build Android APK
+        working-directory: pookalories-app
+        run: |
+          npx cap sync android
+          cd android
+          ./gradlew assembleDebug
+      - name: Upload web build and Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pookalories-dashboard-test-build
+          path: |
+            pookalories-app/dist/
+            pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
