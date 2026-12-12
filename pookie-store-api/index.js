@@ -13,6 +13,7 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const allowedOrigins = new Set((process.env.STORE_CORS_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean));
 const bucket = process.env.STORE_RELEASE_BUCKET || 'store-releases';
 const adminIds = new Set((process.env.STORE_ADMIN_USER_IDS || '').split(',').map(v => v.trim()).filter(Boolean));
+const adminActivationCode = process.env.STORE_ADMIN_ACTIVATION_CODE || '';
 
 if (!supabaseUrl || !anonKey || !serviceKey) {
   console.error('Missing SUPABASE_URL, SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY.');
@@ -124,7 +125,7 @@ app.post('/api/store/notifications/:id/read', requireUser, asyncRoute(async (req
   res.json({ read: true });
 }));
 
-app.get('/api/store/admin/me', requireUser, requireAdmin, (_req, res) => res.json({ admin: true }));
+app.get('/api/store/admin/me', requireUser, requireAdmin, (_req, res) => res.json({ admin: true }));\napp.post('/api/store/admin/activate', requireUser, asyncRoute(async (req, res) => {\n  const supplied = typeof req.body?.code === 'string' ? req.body.code.trim() : '';\n  if (!adminActivationCode || supplied.length < 20 || supplied.length > 200) return res.status(403).json({ error: 'Der Freischaltcode ist ungültig.' });\n  const expected = Buffer.from(adminActivationCode);\n  const actual = Buffer.from(supplied);\n  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return res.status(403).json({ error: 'Der Freischaltcode ist ungültig.' });\n  const { error } = await adminDb.from('store_admins').upsert({ user_id: req.storeUser.id, activated_at: new Date().toISOString() }, { onConflict: 'user_id' });\n  if (error) throw error;\n  res.json({ activated: true });\n}));
 
 app.post('/api/store/admin/apps', requireUser, requireAdmin, asyncRoute(async (req, res) => {
   const id = slug(req.body?.id);
