@@ -19,3 +19,5 @@ Rebuild Pookalories 0.9.9 with idempotent clickable meal-row source transformati
 Retry Pookalories 0.10.0 build after fixing meal row transformer.
 
 Rebuild Pookalories 0.10.6 after pinning the Android source version and Capgo native updater to 7.53.0.
+
+Rebuild Pookalories 0.10.7 as a native Android update with Capgo updater 7.53.0 and versionCode 917.
