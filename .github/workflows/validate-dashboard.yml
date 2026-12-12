@@ -63,6 +63,34 @@ jobs:
               ET.SubElement(intent, 'data', {android+'scheme':'pookalories',android+'host':'auth',android+'path':'/callback'})
           tree.write(path, encoding='utf-8', xml_declaration=True)
           PY
+      - name: Configure Android camera and barcode scanning
+        working-directory: pookalories-app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          android = '{http://schemas.android.com/apk/res/android}'
+          tree = ET.parse(path)
+          root = tree.getroot()
+          exists = any(item.get(android + 'name') == 'android.permission.CAMERA' for item in root.findall('uses-permission'))
+          if not exists:
+              permission = ET.Element('uses-permission', {android + 'name': 'android.permission.CAMERA'})
+              app_index = next((index for index, item in enumerate(list(root)) if item.tag == 'application'), len(root))
+              root.insert(app_index, permission)
+          app = root.find('application')
+          if app is None:
+              raise SystemExit('Android application element not found')
+          dependency_name = 'com.google.mlkit.vision.DEPENDENCIES'
+          dependency = next((item for item in app.findall('meta-data') if item.get(android + 'name') == dependency_name), None)
+          if dependency is None:
+              ET.SubElement(app, 'meta-data', {android + 'name': dependency_name, android + 'value': 'barcode_ui'})
+          else:
+              dependency.set(android + 'value', 'barcode_ui')
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print('Android camera permission and ML Kit barcode_ui configured')
+          PY
       - name: Set Android version and Health Connect minimum SDK
         working-directory: pookalories-app
         run: |
