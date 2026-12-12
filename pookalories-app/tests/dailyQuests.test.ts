@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDailyQuests } from '../src/lib/dailyQuests.ts';
+import { createDailyQuests, awardDailyQuestProgress } from '../src/lib/dailyQuests.ts';
 import type { DailyQuestSnapshot } from '../src/lib/dailyQuests.ts';
 
 const emptySnapshot = (): DailyQuestSnapshot => ({
@@ -36,4 +36,27 @@ test('erkennt dokumentierte Mahlzeiten, Wasser und Bewegung automatisch', () => 
   assert.equal(tasks.find(task => task.id === 'water-once')?.done, true);
   assert.equal(tasks.find(task => task.id === 'water-spread')?.done, true);
   assert.equal(tasks.find(task => task.id === 'movement')?.done, true);
+});
+
+test('vergibt Münzen und XP pro Tagesfortschritt nur einmal', () => {
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    },
+  });
+  const first = awardDailyQuestProgress('2026-12-12', 3);
+  assert.equal(first.awarded, 3);
+  assert.equal(awardDailyQuestProgress('2026-12-12', 3).awarded, 0);
+  assert.equal(awardDailyQuestProgress('2026-12-12', 4).awarded, 1);
+  const perfect = awardDailyQuestProgress('2026-12-12', 10);
+  assert.equal(perfect.awarded, 11);
+  assert.equal(perfect.perfectBonus, 5);
+  const repeated = awardDailyQuestProgress('2026-12-12', 10);
+  assert.equal(repeated.awarded, 0);
+  assert.equal(repeated.state.coins, 15);
+  assert.equal(repeated.state.xp, 15);
 });
