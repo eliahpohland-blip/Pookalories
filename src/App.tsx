@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Users } from 'lucide-react';
 import MealCaptureTools, { BarcodeScannerButton } from './components/MealCaptureTools';
 import CommunityHub from './components/CommunityHub';
@@ -133,16 +132,6 @@ function createPhotoMealEstimate(data: AiMealEstimateResult): MealEstimate {
 }
 
 function App() {
-  // Wake the free Render instance while the user is entering the app.
-  // This avoids making the first diary lookup pay the cold-start delay.
-  useEffect(() => {
-    if (Capacitor.isNativePlatform()) {
-      void CapacitorUpdater.notifyAppReady().catch(error => {
-        console.warn('Pookalories updater ready acknowledgement failed:', error);
-      });
-    }
-  }, []);
-
   useEffect(() => {
     void fetch(apiUrl('/api/health'), {
       method: 'GET',
