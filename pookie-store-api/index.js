@@ -124,6 +124,8 @@ app.post('/api/store/notifications/:id/read', requireUser, asyncRoute(async (req
   res.json({ read: true });
 }));
 
+app.get('/api/store/admin/me', requireUser, requireAdmin, (_req, res) => res.json({ admin: true }));
+
 app.post('/api/store/admin/apps', requireUser, requireAdmin, asyncRoute(async (req, res) => {
   const id = slug(req.body?.id);
   const name = String(req.body?.name || '').trim().slice(0, 80);
