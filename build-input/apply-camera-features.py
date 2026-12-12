@@ -4025,8 +4025,8 @@ package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n"
 
 # Remove updater hooks from App and restore a clean Capacitor entry point.
 app = app_path.read_text()
-app = app.replace("\\nimport { Capacitor } from '@capacitor/core';", "")
-app = app.replace("\\nimport { CapacitorUpdater } from '@capgo/capacitor-updater';", "")
+app = app.replace("\nimport { Capacitor } from '@capacitor/core';", "")
+app = app.replace("\nimport { CapacitorUpdater } from '@capgo/capacitor-updater';", "")
 app = app.replace(
     """  useEffect(() => {
     if (Capacitor.isNativePlatform()) {
