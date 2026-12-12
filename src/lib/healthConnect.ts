@@ -5,7 +5,7 @@ export type HealthConnectResult = { available: boolean; steps: number; source: s
 
 export async function readHealthConnectSteps(date: string): Promise<HealthConnectResult> {
   if (!Capacitor.isNativePlatform()) {
-    return { available: false, steps: 0, source: 'Nur in der Android-App verfügbar' };
+    return { available: false, steps: 0, source: 'Nur in der nativen Android- oder iOS-App verfügbar' };
   }
   const availability = await Health.isAvailable();
   if (!availability.available) {
@@ -31,5 +31,6 @@ export async function readHealthConnectSteps(date: string): Promise<HealthConnec
     (total, sample) => total + Math.max(0, Number(sample.value) || 0),
     0,
   ));
-  return { available: true, steps, source: 'Health Connect (Schrittdaten)' };
+  const source = Capacitor.getPlatform() === 'ios' ? 'Apple Health (Schrittdaten)' : 'Health Connect (Schrittdaten)';
+  return { available: true, steps, source };
 }
