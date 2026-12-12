@@ -73,14 +73,14 @@ jobs:
           if not variables.exists():
               raise SystemExit('Android variables.gradle not found')
           source = variables.read_text()
-          source, count = re.subn(r'(\\bminSdkVersion\\s*=\\s*)\\d+', r'\\g<1>26', source, count=1)
+          source, count = re.subn(r"(\bminSdkVersion\s*=\s*)\d+", r"\g<1>26", source, count=1)
           if not count:
               raise SystemExit('Could not set minSdkVersion to 26')
           variables.write_text(source)
           gradle = Path('android/app/build.gradle')
           source = gradle.read_text()
-          source, code_count = re.subn(r'versionCode\\s+\\d+', 'versionCode 918', source, count=1)
-          source, name_count = re.subn(r'versionName\\s+[\\\'\\\"][^\\\'\\\"]+[\\\'\\\"]', 'versionName "0.10.9"', source, count=1)
+          source, code_count = re.subn(r"versionCode\s+\d+", 'versionCode 918', source, count=1)
+          source, name_count = re.subn(r"""versionName\s+['"][^'"]+['"]""", 'versionName "0.10.9"', source, count=1)
           if not code_count or not name_count:
               raise SystemExit('Could not set Android version 0.10.9 / 918')
           gradle.write_text(source)
