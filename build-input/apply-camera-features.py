@@ -4023,19 +4023,34 @@ package = json.loads(package_path.read_text())
 package.get("dependencies", {}).pop("@capgo/capacitor-updater", None)
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
 
-main = main_path.read_text()
-main = replace_once(
-    main,
-    "\\nimport LiveUpdateManager from './components/LiveUpdateManager';",
+# Remove updater hooks from App and restore a clean Capacitor entry point.
+app = app_path.read_text()
+app = app.replace("\\nimport { Capacitor } from '@capacitor/core';", "")
+app = app.replace("\\nimport { CapacitorUpdater } from '@capgo/capacitor-updater';", "")
+app = app.replace(
+    """  useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorUpdater.notifyAppReady().catch(error => {
+        console.warn('Pookalories updater ready acknowledgement failed:', error);
+      });
+    }
+  }, []);
+
+""",
     "",
-    "remove root-level live updater import",
 )
-main = replace_once(
-    main,
-    "<><App /><LiveUpdateManager /></>",
-    "<App />",
-    "remove root-level live updater mount",
-)
-main_path.write_text(main)
+if "@capgo/capacitor-updater" in app or "CapacitorUpdater" in app:
+    raise SystemExit("Capgo updater references remain in App.tsx")
+app_path.write_text(app)
+
+main_path.write_text("""import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+import './styles.css';
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode><App /></React.StrictMode>,
+);
+""")
 (root / "src/components/LiveUpdateManager.tsx").unlink(missing_ok=True)
-print("Removed Capgo OTA updater package, component and app mount; Health Connect remains enabled.")
+print("Removed Capgo OTA updater package, hooks and component; restored standard React entry point. Health Connect remains enabled.")
