@@ -1010,3 +1010,89 @@ button,input,textarea,select{max-width:100%}
 /* 0.10.5: consistent Pookie mascot branding. */
 .brand-mark{overflow:hidden;padding:0!important;flex:0 0 auto}
 .brand-mark img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+
+
+/* Dashboard layouts */
+.dashboard-layout-compact{grid-template-columns:minmax(0,1fr)}
+.dashboard-layout-compact .dashboard-left{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-layout-compact .dashboard-left>.calorie-card,.dashboard-layout-compact .dashboard-left>.daily-recipe-card{grid-column:1/-1}
+.dashboard-layout-compact .dashboard-right{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-layout-compact .dashboard-right>.pookie-card{grid-column:1/-1}
+.dashboard-layout-focus{grid-template-columns:minmax(0,1fr)}
+.dashboard-layout-focus .dashboard-right{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dashboard-layout-focus .dashboard-right>.pookie-card{grid-column:1/-1}
+.dashboard-layout-focus .dashboard-left,.dashboard-layout-focus .dashboard-right{align-items:stretch}
+@media(max-width:1050px){
+  .dashboard-layout-compact .dashboard-left,.dashboard-layout-compact .dashboard-right{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dashboard-layout-focus .dashboard-right{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:820px){
+  .dashboard-layout-compact,.dashboard-layout-focus{grid-template-columns:minmax(0,1fr)}
+  .dashboard-layout-compact .dashboard-left{grid-template-columns:minmax(0,1fr)}
+  .dashboard-layout-compact .dashboard-left>.calorie-card,.dashboard-layout-compact .dashboard-left>.daily-recipe-card{grid-column:auto}
+  .dashboard-layout-focus .dashboard-right{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:570px){
+  .dashboard-layout-compact .dashboard-right,.dashboard-layout-focus .dashboard-right{grid-template-columns:minmax(0,1fr)}
+  .dashboard-layout-compact .dashboard-right>.pookie-card,.dashboard-layout-focus .dashboard-right>.pookie-card{grid-column:auto}
+}
+
+/* Dashboard layout previews in settings */
+.dashboard-layout-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.dashboard-layout-choice{display:grid;gap:8px;min-width:0;padding:11px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--text);text-align:left;cursor:pointer;transition:border-color .18s,background .18s,transform .18s}
+.dashboard-layout-choice:hover{transform:translateY(-2px);border-color:var(--purple2)}
+.dashboard-layout-choice.selected{border-color:var(--purple);background:var(--purple-soft);box-shadow:0 0 0 1px var(--purple) inset}
+.dashboard-layout-choice>b{font-size:11px}
+.dashboard-layout-choice>small{font-size:9px;line-height:1.45;color:var(--muted)}
+.layout-choice-status{font-size:9px;font-weight:800;color:var(--purple)}
+.layout-preview{height:62px;display:grid;grid-template-columns:1.35fr .8fr;grid-template-rows:repeat(3,1fr);gap:4px;padding:6px;border-radius:8px;background:var(--surface2);overflow:hidden}
+.layout-preview i{display:block;border-radius:3px;background:color-mix(in srgb,var(--purple) 23%,var(--surface));border:1px solid color-mix(in srgb,var(--purple) 18%,transparent)}
+.layout-preview i:first-child{grid-row:span 2;background:color-mix(in srgb,var(--purple) 35%,var(--surface))}
+.layout-preview i:nth-child(4){grid-column:1/-1}
+.layout-preview-compact{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr)}
+.layout-preview-compact i:first-child{grid-row:auto}
+.layout-preview-compact i:nth-child(4){grid-column:auto}
+.layout-preview-focus{grid-template-columns:1fr;grid-template-rows:1.3fr repeat(2,1fr)}
+.layout-preview-focus i:first-child{grid-row:auto}
+.layout-preview-focus i:nth-child(4),.layout-preview-focus i:nth-child(5){display:none}
+@media(max-width:570px){.dashboard-layout-options{grid-template-columns:1fr}.dashboard-layout-choice{grid-template-columns:90px 1fr;align-items:center}.dashboard-layout-choice>b,.dashboard-layout-choice>small,.layout-choice-status{grid-column:2}.layout-preview{grid-row:1/4;height:60px}}
+
+/* Daily quests and Pookie achievement feedback */
+.daily-quests-card{margin:0 0 18px;display:grid;gap:13px}
+.daily-quests-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.daily-quests-heading h2{font-size:17px;letter-spacing:-.35px;margin:5px 0}
+.daily-quests-heading p{font-size:10px;line-height:1.5;color:var(--muted);margin:0;max-width:560px}
+.daily-quests-score{flex:none;display:grid;justify-items:center;min-width:58px;padding:7px 10px;border-radius:12px;background:var(--purple-soft);color:var(--purple)}
+.daily-quests-score b{font-size:20px;line-height:1.1}.daily-quests-score small{font-size:11px;color:var(--muted)}
+.daily-quests-score span{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+.daily-quests-progress{height:7px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.daily-quests-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#a78bfa,#7c5ce7);transition:width .35s ease}
+.daily-quests-list{display:grid;gap:6px}
+.daily-quest-row{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--bg);transition:background .18s,border-color .18s}
+.daily-quest-row.is-done{background:color-mix(in srgb,#22a06b 7%,var(--surface));border-color:color-mix(in srgb,#22a06b 25%,var(--line))}
+.daily-quest-check{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:8px;background:var(--surface2);color:var(--muted);font-size:9px;font-weight:800}
+.daily-quest-row.is-done .daily-quest-check{background:#d9f5e8;color:#168653}
+.daily-quest-copy{display:grid;gap:2px;min-width:0;flex:1}
+.daily-quest-copy b{font-size:10px;line-height:1.35}
+.daily-quest-copy small{font-size:9px;line-height:1.35;color:var(--muted)}
+.daily-quest-category{font-size:8px;color:var(--muted);white-space:nowrap}
+.daily-quest-complete{flex:none;color:#168653}
+.daily-quests-expand{display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:var(--purple);font-size:10px;font-weight:800;padding:4px;cursor:pointer}
+.quest-achievement-overlay{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;width:min(440px,calc(100vw - 24px));pointer-events:none}
+.quest-achievement-card{position:relative;display:flex;align-items:center;gap:14px;padding:14px 18px;border:1px solid color-mix(in srgb,#a78bfa 45%,var(--line));border-radius:18px;background:var(--surface);box-shadow:0 16px 55px #25174735;overflow:hidden;animation:quest-achievement-enter .55s cubic-bezier(.2,.9,.2,1) both}
+.quest-achievement-card:before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 18% 45%,#bca4ff35,transparent 42%),linear-gradient(115deg,#a78bfa0d,transparent);pointer-events:none}
+.quest-achievement-mascot{width:66px;height:66px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--purple-soft);animation:quest-pookie-bounce 1.2s ease-in-out infinite alternate}
+.quest-achievement-mascot svg{width:58px;height:58px}
+.quest-achievement-copy{position:relative;display:grid;gap:3px;min-width:0}
+.quest-achievement-copy>span{font-size:8px;letter-spacing:1px;font-weight:900;color:var(--purple)}
+.quest-achievement-copy>b{font-size:14px}
+.quest-achievement-copy>small{font-size:9px;color:var(--muted)}
+.quest-achievement-copy>strong{display:flex;align-items:center;gap:5px;color:var(--purple);font-size:10px;margin-top:2px}
+.quest-achievement-glow{position:absolute;right:13px;top:12px;color:#b18cff;animation:quest-sparkle 1.4s ease-in-out infinite}
+.quest-achievement-spark{position:absolute;color:#e5b94c;font-size:20px;animation:quest-sparkle 1.4s ease-in-out infinite}
+.quest-spark-one{right:42px;bottom:11px}.quest-spark-two{right:16px;bottom:34px;animation-delay:.4s}
+@keyframes quest-achievement-enter{0%{opacity:0;transform:translateY(-22px) scale(.92)}65%{opacity:1;transform:translateY(4px) scale(1.02)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes quest-pookie-bounce{from{transform:translateY(1px) rotate(-5deg)}to{transform:translateY(-5px) rotate(5deg)}}
+@keyframes quest-sparkle{0%,100%{opacity:.45;transform:scale(.8) rotate(-12deg)}50%{opacity:1;transform:scale(1.2) rotate(12deg)}}
+@media(max-width:570px){.daily-quests-card{padding:14px}.daily-quest-category{display:none}.daily-quest-row{gap:8px;padding:8px}.daily-quest-copy b{font-size:9px}.daily-quest-copy small{font-size:8px}.quest-achievement-card{padding:11px 13px;gap:10px}.quest-achievement-mascot{width:55px;height:55px}.quest-achievement-mascot svg{width:49px;height:49px}.quest-achievement-copy>b{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.quest-achievement-card,.quest-achievement-mascot,.quest-achievement-glow,.quest-achievement-spark{animation:none}.daily-quests-progress i,.daily-quest-row{transition:none}}
