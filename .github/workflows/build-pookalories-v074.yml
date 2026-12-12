@@ -70,6 +70,13 @@ jobs:
           }
           EOF
 
+      - name: Inspect app source integration points
+        run: |
+          set -euo pipefail
+          echo '--- source files ---'
+          find pookalories-app/src -maxdepth 3 -type f | sort | grep -Ei 'meal|food|profile|dashboard|community|quest|calor|settings|db' | head -120
+          echo '--- relevant declarations ---'
+          grep -RniE 'findOpenFoodFactsBarcode|parseMeal|meal.parser|daily quest|dailyQuest|week-calendar|calorie.?need|maintenanceCalories|activityFactor|profile.*goal|profile.*height' pookalories-app/src --include='*.ts' --include='*.tsx' | head -260 || true
       - name: Apply photo, barcode and dictation features
         run: |
           python3 build-input/apply-camera-features.py pookalories-app
