@@ -1,4 +1,4 @@
-name: Validate dashboard feature branch (final Android build)
+name: Validate Pookalories 0.10.9 dashboard release candidate
 on:
   push:
     branches: [feature/dashboard-layout-quests-calendar]
