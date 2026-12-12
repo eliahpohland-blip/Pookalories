@@ -1,4 +1,4 @@
-name: Build and publish Pookalories 0.10.7
+name: Build and publish Pookalories 0.10.8
 
 on:
   push:
@@ -73,7 +73,7 @@ jobs:
       - name: Apply photo, barcode and dictation features
         run: |
           python3 build-input/apply-camera-features.py pookalories-app
-          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.10.7') process.exit(1); console.log('Building Pookalories '+p.version)"
+          node -e "const p=require('./pookalories-app/package.json'); if(p.version!=='0.10.8') process.exit(1); console.log('Building Pookalories '+p.version)"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -135,8 +135,8 @@ jobs:
 
           gradle = Path('android/app/build.gradle')
           text = gradle.read_text()
-          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 917', text, count=1)
-          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.10.7"', text, count=1)
+          text, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 918', text, count=1)
+          text, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "0.10.8"', text, count=1)
           if not code_count or not name_count:
               raise SystemExit('Could not set Android versionCode/versionName')
           gradle.write_text(text)
@@ -186,7 +186,7 @@ jobs:
               ET.SubElement(intent_filter, 'category', {android + 'name': 'android.intent.category.BROWSABLE'})
               ET.SubElement(intent_filter, 'data', {android + 'scheme': 'pookalories', android + 'host': 'auth', android + 'path': '/callback'})
           tree.write(path, encoding='utf-8', xml_declaration=True)
-          print('Android version set to 0.10.5; OAuth deep link registered')
+          print('Android version set to 0.10.8; OAuth deep link registered')
           PY
 
       - name: Add Android camera permission for live barcode scanning
@@ -268,7 +268,7 @@ jobs:
       - name: Upload installable Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.10.7-Android-APK
+          name: Pookalories-0.10.8-Android-APK
           path: pookalories-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -276,7 +276,7 @@ jobs:
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:
-          name: Pookalories-0.10.7-Web-Build
+          name: Pookalories-0.10.8-Web-Build
           path: pookalories-app/dist
           if-no-files-found: error
           retention-days: 30
