@@ -19,11 +19,7 @@ export async function readHealthConnectSteps(date: string): Promise<HealthConnec
   const start = new Date(`${date}T00:00:00`);
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
-  const result = await Health.queryAggregated({ dataType: 'steps', startDate: start.toISOString(), endDate: end.toISOString(), bucket: 'day', aggregation: 'sum' });
-  const steps = Math.round(result.samples.reduce((sum, item) => sum + Math.max(0, Number(item.value) || 0), 0));
+  const result = await Health.readSamples({ dataType: 'steps', startDate: start.toISOString(), endDate: end.toISOString(), limit: 10000 });
+  const steps = Math.round(result.samples.reduce((total, sample) => total + Math.max(0, Number(sample.value) || 0), 0));
   return { available: true, steps, source: 'Health Connect (aggregierte Schritte)' };
-}
-
-export async function openHealthConnectSettings(): Promise<void> {
-  if (Capacitor.isNativePlatform()) await Health.openHealthConnectSettings();
 }
