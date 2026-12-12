@@ -131,6 +131,11 @@ jobs:
           gradle.write_text(source)
           print('Android minSdkVersion=26; versionName=0.10.9; versionCode=918')
           PY
+      - name: Restore Pookalories launcher icon
+        working-directory: pookalories-app
+        run: |
+          npx --yes sharp-cli -i assets/logo.svg -o assets/icon.png resize 1024 1024
+          npx capacitor-assets generate --android
       - name: Sync Capacitor and build Android APK
         working-directory: pookalories-app
         run: |
