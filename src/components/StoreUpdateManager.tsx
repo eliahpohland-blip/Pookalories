@@ -12,7 +12,7 @@ type StoreUpdate = {
   installed_version?: string;
 };
 
-const STORE_API = (import.meta.env.VITE_STORE_API_URL || 'https://pookie-store-api.onrender.com').replace(/\/$/, '');
+const STORE_API = (import.meta.env.VITE_STORE_API_URL || 'https://pookie-store-api-6074.onrender.com').replace(/\/$/, '');
 const APP_ID = 'pookalories';
 
 export default function StoreUpdateManager() {
