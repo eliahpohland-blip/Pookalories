@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "server": "node server/index.js",
-    "test:meal-parser": "node --experimental-strip-types --test tests/mealEstimator.test.ts tests/exerciseCatalog.test.ts",
+    "test:meal-parser": "node --experimental-strip-types --test tests/mealEstimator.test.ts tests/exerciseCatalog.test.ts tests/dailyQuests.test.ts",
     "start": "node server/index.js",
     "android:add": "cap add android",
     "android:sync": "npm run build && cap sync android"
