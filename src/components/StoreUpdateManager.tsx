@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { supabase } from '../lib/supabase';
+import appPackage from '../../package.json';
 
 type StoreUpdate = {
   version: string;
@@ -25,7 +26,7 @@ export default function StoreUpdateManager() {
       const session = data.session;
       if (!session?.access_token) return;
 
-      let installedVersion = '0.10.7';
+      let installedVersion = appPackage.version;
       try {
         const info = await CapacitorApp.getInfo();
         if (info.version) installedVersion = info.version;
