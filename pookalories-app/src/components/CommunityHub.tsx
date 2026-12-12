@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, Check, CheckCircle2, Coins, Gift, Heart, LockKeyhole, ShoppingBag, Shirt, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';
 import { db } from '../db';
 import { getCommunityState, saveCommunityState } from '../lib/communityState';
+import { awardDailyQuestProgress } from '../lib/dailyQuests';
 import type { CommunityState } from '../types';
 import type { DiaryEntry, FoodProduct, WaterEntry, WorkoutSession } from '../types';
 import { supabase } from '../lib/supabase';
@@ -117,19 +118,8 @@ export default function CommunityHub({ onOpenDiary, onOpenRecipes, onOpenFriends
   const mood = bestScore >= 10 ? 'Überglücklich' : bestScore >= 7 ? 'Rundum zufrieden' : bestScore >= 4 ? 'Neugierig' : 'Entspannt';
 
   useEffect(() => {
-    const current = getCommunityState();
-    const previousBest = current.dailyScores[date] ?? 0;
-    if (rawScore <= previousBest) return;
-    const earned = rawScore - previousBest;
-    const perfectBonus = rawScore === 10 && previousBest < 10 ? 5 : 0;
-    const next = {
-      ...current,
-      coins: current.coins + earned + perfectBonus,
-      xp: current.xp + earned + perfectBonus,
-      dailyScores: { ...current.dailyScores, [date]: rawScore },
-    };
-    saveCommunityState(next);
-    setState(next);
+    const result = awardDailyQuestProgress(date, rawScore);
+    setState(result.state);
   }, [rawScore, date]);
 
   useEffect(() => {
