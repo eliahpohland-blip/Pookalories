@@ -162,9 +162,17 @@ app.post('/api/store/admin/releases', requireUser, requireAdmin, asyncRoute(asyn
   if (appError) throw appError;
   if (!appRow) return res.status(404).json({ error: 'App nicht gefunden.' });
   const row = { app_id: appId, version, platform, build_number: buildNumber, changelog, min_supported_version: req.body?.minSupportedVersion || null, status: 'draft', created_by: req.storeUser.id };
-  const { data, error } = await adminDb.from('store_releases').insert(row).select().single();
+  let { data, error } = await adminDb.from('store_releases').insert(row).select().single();
+  let assignedBuildNumber = buildNumber;
+  // If a previous attempt already reserved this app/platform/build number, allocate the next free number.
+  if (error?.code === '23505' && String(error.message || '').includes('store_releases_app_id_platform_build_number_key')) {
+    const { data: existing, error: lookupError } = await adminDb.from('store_releases').select('build_number').eq('app_id', appId).eq('platform', platform).order('build_number', { ascending: false }).limit(1).maybeSingle();
+    if (lookupError) throw lookupError;
+    assignedBuildNumber = Math.max(buildNumber, Number(existing?.build_number || 0) + 1);
+    ({ data, error } = await adminDb.from('store_releases').insert({ ...row, build_number: assignedBuildNumber }).select().single());
+  }
   if (error) throw error;
-  res.status(201).json({ release: data });
+  res.status(201).json({ release: data, buildNumberAdjusted: assignedBuildNumber !== buildNumber, requestedBuildNumber: buildNumber });
 }));
 app.post('/api/store/admin/releases/:id/upload-url', requireUser, requireAdmin, asyncRoute(async (req, res) => {
   const { data: release, error } = await adminDb.from('store_releases').select('id,app_id,platform,status').eq('id', req.params.id).maybeSingle();
