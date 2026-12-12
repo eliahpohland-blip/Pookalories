@@ -29,7 +29,7 @@ test('erkennt dokumentierte Mahlzeiten, Wasser und Bewegung automatisch', () => 
   ] as DailyQuestSnapshot['entries'];
   snapshot.water = [{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }] as DailyQuestSnapshot['water'];
   snapshot.workouts = [{ id: 'training1' }] as DailyQuestSnapshot['workouts'];
-  const tasks = createDailyQuests('2026-12-12', snapshot);
+  const tasks = createDailyQuests('2026-12-02', snapshot);
   assert.equal(tasks.find(task => task.id === 'breakfast')?.done, true);
   assert.equal(tasks.find(task => task.id === 'lunch')?.done, true);
   assert.equal(tasks.find(task => task.id === 'dinner')?.done, false);
