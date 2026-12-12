@@ -1,5 +1,28 @@
 services:
   - type: web
+    name: pookie-store-api
+    runtime: node
+    plan: free
+    rootDir: pookie-store-api
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        value: https://yqpkqlomjrxwchewofzt.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: STORE_ADMIN_USER_IDS
+        sync: false
+      - key: STORE_CORS_ORIGINS
+        value: https://pookalories.github.io
+      - key: STORE_RELEASE_BUCKET
+        value: store-releases
+  - type: web
     name: pookalories-backend
     runtime: node
     plan: free
