@@ -68,6 +68,8 @@ jobs:
           fi
           mkdir -p /tmp/pookalories-live
           cp "$BUNDLE_PATH" "/tmp/pookalories-live/$BUNDLE_NAME.zip"
+          BUNDLE_CHECKSUM="$(sha256sum "/tmp/pookalories-live/$BUNDLE_NAME.zip" | cut -d ' ' -f 1)"
+          echo "bundle_checksum=$BUNDLE_CHECKSUM" >> "$GITHUB_OUTPUT"
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "ota_version=$OTA_VERSION" >> "$GITHUB_OUTPUT"
           echo "bundle_name=$BUNDLE_NAME.zip" >> "$GITHUB_OUTPUT"
@@ -85,6 +87,7 @@ jobs:
           APP_VERSION: ${{ steps.bundle.outputs.app_version }}
           OTA_VERSION: ${{ steps.bundle.outputs.ota_version }}
           BUNDLE_NAME: ${{ steps.bundle.outputs.bundle_name }}
+          BUNDLE_CHECKSUM: ${{ steps.bundle.outputs.bundle_checksum }}
           RELEASE_NOTES: ${{ inputs.release_notes || 'Neue Funktionen und Verbesserungen.' }}
           MANDATORY: ${{ inputs.mandatory || 'false' }}
         run: |
@@ -101,6 +104,7 @@ jobs:
             web: {
               version: process.env.OTA_VERSION,
               url: base + process.env.BUNDLE_NAME,
+              checksum: process.env.BUNDLE_CHECKSUM,
               notes: String(process.env.RELEASE_NOTES || '').slice(0, 1200),
               mandatory: process.env.MANDATORY === 'true'
             },
