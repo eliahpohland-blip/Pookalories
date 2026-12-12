@@ -1,5 +1,6 @@
 export type MealType = 'Frühstück' | 'Mittagessen' | 'Abendessen' | 'Snack';
 export type ThemeMode = 'light' | 'dark';
+export type DashboardLayout = 'balanced' | 'compact' | 'focus';
 export type ChatRole = 'user' | 'assistant';
 
 export interface Profile {
@@ -106,6 +107,7 @@ export interface ChatMessage {
 export interface AppPreferences {
   id: 'local';
   theme: ThemeMode;
+  dashboardLayout?: DashboardLayout;
 }
 
 export interface DailyTotals {
