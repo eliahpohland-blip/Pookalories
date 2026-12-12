@@ -464,7 +464,7 @@ function App() {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached) as RecipeIdea[];
-          if (Array.isArray(parsed) && parsed.length === 4 && mealTypes.every(type => parsed.some(item => item.meal === type))) { setRecipeIdeas(parsed); return; }
+          if (Array.isArray(parsed) && parsed.length === 7 && mealTypes.every(type => parsed.some(item => item.meal === type))) { setRecipeIdeas(parsed); return; }
         }
       } catch { /* Beschädigter Cache wird ignoriert und neu geladen. */ }
     }
@@ -488,13 +488,13 @@ function App() {
       const data = await response.json() as { recipes?: RecipeIdea[]; error?: string };
       if (!response.ok) throw new Error(data.error || 'Rezeptideen sind gerade nicht verfügbar.');
       const validMeals = new Set<MealType>(mealTypes);
-      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 4) : [];
-      if (valid.length !== 4) throw new Error('Die KI hat nicht alle vier Rezeptideen vollständig zurückgegeben.');
+      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 7) : [];
+      if (valid.length !== 7) throw new Error('Die KI hat nicht alle sieben Rezeptideen vollständig zurückgegeben.');
       setRecipeIdeas(valid);
       try { localStorage.setItem(cacheKey, JSON.stringify(valid)); } catch { /* Rezeptideen bleiben im React-State verfügbar. */ }
     } catch (error) {
       setRecipeIdeas(current => current.length ? current : fallbackRecipes);
-      setRecipeError(`${error instanceof Error ? error.message : 'Rezeptideen konnten nicht geladen werden.'} Vier Basisrezepte bleiben verfügbar.`);
+      setRecipeError(`${error instanceof Error ? error.message : 'Rezeptideen konnten nicht geladen werden.'} Die bisherigen Basisrezepte bleiben verfügbar.`);
     } finally { setRecipeLoading(false); }
   }
   function useRecipeIdea(recipe: RecipeIdea) {
@@ -1366,13 +1366,13 @@ function RecipesPage({ recipes, loading, error, expanded, onToggle, onRefresh, o
     {error && <div className="recipe-error"><span>{error}</span><button className="text-action" onClick={onRefresh}>Erneut versuchen</button></div>}
     <div className="recipe-grid">{recipes.map(recipe => { const isOpen = expanded.includes(recipe.title); return <section className={'card recipe-card' + (recipe.featuredVegan ? ' recipe-vegan-feature' : '')} key={recipe.title}>
       <div className="recipe-card-top"><span className="recipe-meal-tag">{recipe.featuredVegan ? 'VEGANE HAUSHALTS-IDEE' : recipe.meal}</span><span className="recipe-time"><Clock3 size={13}/> {recipe.prepMinutes} Min.</span></div>
-      <h3>{recipe.title}</h3><p className="recipe-description">{recipe.description}</p>
+      <img className="recipe-photo" src={`https://loremflickr.com/640/420/${encodeURIComponent(recipe.title)},food`} alt={recipe.title} loading="lazy" onError={event => { event.currentTarget.style.display = 'none'; }}/><h3>{recipe.title}</h3><p className="recipe-description">{recipe.description}</p>
       <div className="recipe-macros"><b>{fmt(recipe.kcal)} <small>kcal</small></b><span>{fmt(recipe.proteinG)} g Protein</span><span>{fmt(recipe.carbsG)} g KH</span><span>{fmt(recipe.fatG)} g Fett</span></div>
       <button className="recipe-details-toggle" onClick={() => onToggle(recipe.title)}>{isOpen ? 'Details ausblenden' : 'Zutaten & Zubereitung'} <ChevronRight size={15} className={isOpen ? 'rotate-down' : ''}/></button>
       {isOpen && <div className="recipe-details"><div><b>Zutaten</b><ul>{recipe.ingredients.map((item, index) => <li key={`${recipe.meal}-i-${index}`}>{item}</li>)}</ul></div><div><b>So geht’s</b><ol>{recipe.steps.map((item, index) => <li key={`${recipe.meal}-s-${index}`}>{item}</li>)}</ol></div><p className="recipe-flex-tip"><Sparkles size={14}/>{recipe.flexibleTip}</p></div>}
       <button className="primary-button recipe-use-button" onClick={() => onUse(recipe)}><Plus size={15}/> Als Mahlzeit übernehmen</button>
     </section>; })}</div>
-    {!loading && !recipes.length && !error && <section className="card"><EmptyState title="Noch keine Rezeptideen" text="Lass Pookie vier Vorschläge zusammenstellen."/><button className="primary-button" onClick={onRefresh}>Rezeptideen erstellen</button></section>}
+    {!loading && !recipes.length && !error && <section className="card"><EmptyState title="Noch keine Rezeptideen" text="Lass Pookie sieben Vorschläge zusammenstellen."/><button className="primary-button" onClick={onRefresh}>Rezeptideen erstellen</button></section>}
     <p className="source-note">Nährwerte sind KI-basierte Orientierungswerte. Wenn du ein Rezept übernimmst, analysiert Pookie die Zutaten noch einmal für dein Tagebuch. Prüfe Mengen und Zutaten vor dem Speichern.</p>
   </div>;
 }
@@ -1473,6 +1473,13 @@ function SettingsPage({ profile, onSave, theme, onTheme, onExport, onImport, api
   const [apiDraft, setApiDraft] = useState(apiBaseUrl);
   const [aiKeyDraft, setAiKeyDraft] = useState(aiApiKey);
   const [aiKeySaving, setAiKeySaving] = useState(false);
+  const [safetyCountdown, setSafetyCountdown] = useState<number | null>(null);
+  useEffect(() => {
+    if (safetyCountdown === null) return;
+    if (safetyCountdown <= 0) { setSafetyCountdown(null); return; }
+    const timer = window.setTimeout(() => setSafetyCountdown(value => value === null ? null : value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [safetyCountdown]);
   const [aiKeyMessage, setAiKeyMessage] = useState(() => {
     try { return localStorage.getItem('pookalories-ai-key-migration-notice') || ''; }
     catch { return ''; }
@@ -1481,7 +1488,7 @@ function SettingsPage({ profile, onSave, theme, onTheme, onExport, onImport, api
   useEffect(() => setApiDraft(apiBaseUrl), [apiBaseUrl]);
   useEffect(() => setAiKeyDraft(aiApiKey), [aiApiKey]);
   const update = (key: 'calorieGoal' | 'proteinGoalG' | 'carbsGoalG' | 'fatGoalG' | 'waterGoalMl', val: string) => setDraft(prev => ({ ...prev, [key]: Number(val) }));
-  return <div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p><section className="card"><CardHeader title="Deine Tagesziele"/><div className="settings-grid"><NumberSetting label="Kalorienziel" unit="kcal" value={draft.calorieGoal} onChange={v => update('calorieGoal',''+v)}/><NumberSetting label="Protein" unit="g" value={draft.proteinGoalG} onChange={v => update('proteinGoalG',''+v)}/><NumberSetting label="Kohlenhydrate" unit="g" value={draft.carbsGoalG} onChange={v => update('carbsGoalG',''+v)}/><NumberSetting label="Fett" unit="g" value={draft.fatGoalG} onChange={v => update('fatGoalG',''+v)}/><NumberSetting label="Wasserziel" unit="ml" value={draft.waterGoalMl} onChange={v => update('waterGoalMl',''+v)}/></div><button className="primary-button save-settings" onClick={() => void onSave({ calorieGoal: Math.max(500,draft.calorieGoal), proteinGoalG: Math.max(0,draft.proteinGoalG), carbsGoalG: Math.max(0,draft.carbsGoalG), fatGoalG: Math.max(0,draft.fatGoalG), waterGoalMl: Math.max(250,draft.waterGoalMl) })}><Check size={16}/> Ziele speichern</button></section><section className="card"><CardHeader title="Dein persönlicher Google-Gemini-Zugang"/><p className="settings-copy">Pookalories verwendet ausschließlich Google Gemini – keine OpenAI-API. Gemini bietet ein kostenloses API-Kontingent mit Nutzungsgrenzen. Erstelle deinen Key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. Dein Key wird mit deinem Pookalories-Konto synchronisiert und auf weiteren angemeldeten Geräten wiederhergestellt. Auf diesem Gerät bleibt zusätzlich eine lokale Kopie für schnelle KI-Anfragen.</p><label className="number-setting api-url-setting"><span>Google Gemini API-Key</span><input type="password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="AIza… oder AQ.…" value={aiKeyDraft} onChange={e => setAiKeyDraft(e.target.value)}/></label><button className="secondary-button" disabled={aiKeySaving} onClick={async () => {
+  return <div className="page-content settings-page">{safetyCountdown !== null && <div className="modal-backdrop safety-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="goal-safety-title"><section className="goal-safety-modal"><div className="goal-safety-icon"><ShieldCheck size={34}/></div><p className="eyebrow">POOKIE PASST AUF DICH AUF</p><h2 id="goal-safety-title">Dein Ziel ist zu niedrig</h2><p>Das eingestellte Kalorien- oder Makroziel liegt in einem potenziell gefährlichen Bereich. Pookalories hat deine Änderung verworfen und die zuletzt gespeicherten Ziele wiederhergestellt.</p><div className="goal-safety-countdown"><b>{safetyCountdown}</b><span>Sekunden</span></div><p className="source-note">Bitte wähle kein extremes Defizit. Dein tatsächlicher Bedarf ist individuell und sollte bei Unsicherheit fachlich berechnet werden.</p><button className="primary-button" onClick={() => setSafetyCountdown(null)}>Verstanden</button></section></div>}<p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p><section className="card"><CardHeader title="Deine Tagesziele"/><div className="settings-grid"><NumberSetting label="Kalorienziel" unit="kcal" value={draft.calorieGoal} onChange={v => update('calorieGoal',''+v)}/><NumberSetting label="Protein" unit="g" value={draft.proteinGoalG} onChange={v => update('proteinGoalG',''+v)}/><NumberSetting label="Kohlenhydrate" unit="g" value={draft.carbsGoalG} onChange={v => update('carbsGoalG',''+v)}/><NumberSetting label="Fett" unit="g" value={draft.fatGoalG} onChange={v => update('fatGoalG',''+v)}/><NumberSetting label="Wasserziel" unit="ml" value={draft.waterGoalMl} onChange={v => update('waterGoalMl',''+v)}/></div><button className="primary-button save-settings" onClick={() => { const macroKcal = draft.proteinGoalG * 4 + draft.carbsGoalG * 4 + draft.fatGoalG * 9; if (draft.calorieGoal < 1200 || macroKcal < 1200) { setDraft(profile); setSafetyCountdown(60); return; } void onSave({ calorieGoal: Math.max(1200,draft.calorieGoal), proteinGoalG: Math.max(0,draft.proteinGoalG), carbsGoalG: Math.max(0,draft.carbsGoalG), fatGoalG: Math.max(0,draft.fatGoalG), waterGoalMl: Math.max(250,draft.waterGoalMl) }); }}><Check size={16}/> Ziele speichern</button></section><section className="card"><CardHeader title="Dein persönlicher Google-Gemini-Zugang"/><p className="settings-copy">Pookalories verwendet ausschließlich Google Gemini – keine OpenAI-API. Gemini bietet ein kostenloses API-Kontingent mit Nutzungsgrenzen. Erstelle deinen Key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. Dein Key wird mit deinem Pookalories-Konto synchronisiert und auf weiteren angemeldeten Geräten wiederhergestellt. Auf diesem Gerät bleibt zusätzlich eine lokale Kopie für schnelle KI-Anfragen.</p><label className="number-setting api-url-setting"><span>Google Gemini API-Key</span><input type="password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="AIza… oder AQ.…" value={aiKeyDraft} onChange={e => setAiKeyDraft(e.target.value)}/></label><button className="secondary-button" disabled={aiKeySaving} onClick={async () => {
     setAiKeySaving(true);
     try {
       await onSaveAiApiKey(aiKeyDraft);
