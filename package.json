@@ -12,7 +12,10 @@
     "test:meal-parser": "node --experimental-strip-types --test tests/mealEstimator.test.ts tests/exerciseCatalog.test.ts",
     "start": "node server/index.js",
     "android:add": "cap add android",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "ios:add": "cap add ios",
+    "ios:sync": "npm run build && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "dependencies": {
     "@capacitor/app": "^7.0.0",
@@ -44,6 +47,7 @@
     "typescript": "~5.7.2",
     "vite": "^6.0.5",
     "@types/three": "^0.170.0",
-    "@capacitor/assets": "^4.0.0"
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/ios": "^7.4.3"
   }
 }
