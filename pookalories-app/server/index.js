@@ -571,7 +571,7 @@ app.post('/api/ai/recipe-ideas', aiLimiter, async (req, res) => {
         { role: 'user', content: JSON.stringify({ calorieGoal, proteinGoalG, savedFavoriteFoods: preferences, servings: 1, veganOnly }) },
       ],
       response_format: { type: 'json_schema', json_schema: { name: 'recipe_ideas', strict: true, schema: recipeIdeasSchema } },
-      reasoning_effort: 'low', thinking_level: 'MINIMAL', temperature: 0.35, max_completion_tokens: 2600,
+      reasoning_effort: 'low', thinking_level: 'MINIMAL', temperature: 0.35, max_completion_tokens: 4600,
     });
     const raw = getMessageText(completion);
     if (!raw) return res.status(502).json({ error: 'Pookie hat keine Rezeptideen zurückgegeben.' });
