@@ -1,4 +1,4 @@
-name: Validate dashboard feature branch (health fix)
+name: Validate dashboard feature branch (Android SDK fix)
 on:
   push:
     branches: [feature/dashboard-layout-quests-calendar]
