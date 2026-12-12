@@ -496,7 +496,7 @@ function App() {
         typeof item.description === 'string' && item.description.trim().length > 0 &&
         typeof item.flexibleTip === 'string' && item.flexibleTip.trim().length > 0 &&
         Number.isFinite(item.prepMinutes) && item.prepMinutes > 0 &&
-        ['kcal', 'proteinG', 'carbsG', 'fatG'].every(key => Number.isFinite(Number(item[key])) && Number(item[key]) >= 0) &&
+        (['kcal', 'proteinG', 'carbsG', 'fatG'] as const).every(key => Number.isFinite(Number(item[key])) && Number(item[key]) >= 0) &&
         Array.isArray(item.ingredients) && item.ingredients.length >= 2 && item.ingredients.every(value => typeof value === 'string' && value.trim().length > 0) &&
         Array.isArray(item.steps) && item.steps.length >= 2 && item.steps.every(value => typeof value === 'string' && value.trim().length > 0) &&
         typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)
