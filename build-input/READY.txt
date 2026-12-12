@@ -25,3 +25,4 @@ Rebuild Pookalories 0.10.7 as a native Android update with Capgo updater 7.53.0 
 Rebuild native Android 0.10.7 to verify the installed Capgo updater reports 7.53.0 and replace the old 8.52.1 binary.
 
 Rebuild Pookalories 0.10.8 after fixing newline matching in OTA updater cleanup.
+Source inspection run: 2026-12-12T14:45Z
