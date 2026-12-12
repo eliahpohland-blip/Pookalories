@@ -480,7 +480,7 @@ function App() {
           preferences: savedFoods.filter(food => food.isFavorite).slice(0, 8).map(food => food.name),
           veganOnly,
         }),
-        signal: AbortSignal.timeout(18000),
+        signal: AbortSignal.timeout(35000),
       });
       const data = await response.json() as { recipes?: RecipeIdea[]; error?: string };
       if (!response.ok) throw new Error(data.error || 'Rezeptideen sind gerade nicht verfügbar.');
