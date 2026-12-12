@@ -1096,3 +1096,50 @@ button,input,textarea,select{max-width:100%}
 @keyframes quest-sparkle{0%,100%{opacity:.45;transform:scale(.8) rotate(-12deg)}50%{opacity:1;transform:scale(1.2) rotate(12deg)}}
 @media(max-width:570px){.daily-quests-card{padding:14px}.daily-quest-category{display:none}.daily-quest-row{gap:8px;padding:8px}.daily-quest-copy b{font-size:9px}.daily-quest-copy small{font-size:8px}.quest-achievement-card{padding:11px 13px;gap:10px}.quest-achievement-mascot{width:55px;height:55px}.quest-achievement-mascot svg{width:49px;height:49px}.quest-achievement-copy>b{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.quest-achievement-card,.quest-achievement-mascot,.quest-achievement-glow,.quest-achievement-spark{animation:none}.daily-quests-progress i,.daily-quest-row{transition:none}}
+
+
+/* Settings: locked values stay visibly read-only until explicit edit. */
+.number-setting input:disabled,.api-url-setting input:disabled{opacity:.62;cursor:not-allowed;background:var(--surface2);color:var(--muted);border-color:var(--line)}
+.settings-edit-button{margin-top:12px;min-width:132px}
+.settings-edit-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px}
+.settings-edit-actions .save-settings{margin-top:0}
+.settings-edit-actions .secondary-button{min-height:42px}
+
+/* Final dashboard layout rules override the later generic responsive dashboard declarations. */
+.dashboard-grid.dashboard-layout-balanced{grid-template-columns:minmax(0,1.55fr) minmax(280px,.9fr)}
+.dashboard-grid.dashboard-layout-compact{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.dashboard-layout-compact .dashboard-left,.dashboard-layout-compact .dashboard-right{display:contents}
+.dashboard-layout-compact .calorie-card{grid-column:span 2;padding:16px}
+.dashboard-layout-compact .calorie-layout{grid-template-columns:126px minmax(0,1fr);gap:14px}
+.dashboard-layout-compact .calorie-ring{width:122px;height:122px}
+.dashboard-layout-compact .daily-recipe-card{grid-column:span 2}
+.dashboard-layout-compact .pookie-card{grid-column:span 3}
+.dashboard-grid.dashboard-layout-focus{grid-template-columns:minmax(0,1fr);gap:18px}
+.dashboard-layout-focus .dashboard-left{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.dashboard-layout-focus .dashboard-left>.calorie-card,.dashboard-layout-focus .dashboard-left>.daily-recipe-card{grid-column:1/-1}
+.dashboard-layout-focus .dashboard-left>.calorie-card{padding:30px}
+.dashboard-layout-focus .calorie-layout{grid-template-columns:210px minmax(0,1fr);gap:30px}
+.dashboard-layout-focus .calorie-ring{width:196px;height:196px}
+.dashboard-layout-focus .dashboard-right{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.dashboard-layout-focus .dashboard-right>.pookie-card{grid-column:1/-1}
+@media(max-width:1050px){
+  .dashboard-grid.dashboard-layout-compact{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dashboard-layout-compact .calorie-card,.dashboard-layout-compact .daily-recipe-card{grid-column:span 2}
+  .dashboard-layout-compact .pookie-card{grid-column:span 2}
+  .dashboard-layout-focus .dashboard-right{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:820px){
+  .dashboard-grid.dashboard-layout-balanced,.dashboard-grid.dashboard-layout-compact,.dashboard-grid.dashboard-layout-focus{grid-template-columns:minmax(0,1fr)}
+  .dashboard-layout-compact .dashboard-left,.dashboard-layout-compact .dashboard-right{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dashboard-layout-compact .calorie-card,.dashboard-layout-compact .daily-recipe-card{grid-column:1/-1}
+  .dashboard-layout-compact .dashboard-right .pookie-card{grid-column:1/-1}
+  .dashboard-layout-focus .dashboard-left{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dashboard-layout-focus .dashboard-right{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:570px){
+  .dashboard-layout-compact .dashboard-left,.dashboard-layout-compact .dashboard-right,.dashboard-layout-focus .dashboard-left,.dashboard-layout-focus .dashboard-right{grid-template-columns:minmax(0,1fr)}
+  .dashboard-layout-compact .calorie-card,.dashboard-layout-compact .daily-recipe-card,.dashboard-layout-focus .dashboard-left>.calorie-card,.dashboard-layout-focus .dashboard-left>.daily-recipe-card{grid-column:auto}
+  .dashboard-layout-compact .calorie-layout,.dashboard-layout-focus .calorie-layout{grid-template-columns:110px minmax(0,1fr);gap:10px}
+  .dashboard-layout-compact .calorie-ring{width:106px;height:106px}
+  .dashboard-layout-focus .calorie-ring{width:126px;height:126px}
+}

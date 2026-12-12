@@ -77,7 +77,7 @@ function getRequestAi(req) {
                 'x-goog-api-key': personalKey,
               },
               body: JSON.stringify(body),
-              signal: AbortSignal.timeout(30_000),
+              signal: AbortSignal.timeout(Number(request.timeout_ms) || 30_000),
             },
           );
           const data = await response.json().catch(() => ({}));
@@ -111,6 +111,8 @@ function toGeminiResponseSchema(schema) {
     );
   }
   if (Array.isArray(schema?.required)) result.required = schema.required;
+  if (Number.isFinite(schema?.minItems)) result.minItems = schema.minItems;
+  if (Number.isFinite(schema?.maxItems)) result.maxItems = schema.maxItems;
   if (schema?.items) result.items = toGeminiResponseSchema(schema.items);
   return result;
 }
@@ -388,8 +390,13 @@ const mealEstimateSchema = {
     },
     unmatched: { type: 'array', items: { type: 'string' } },
     resolvedUnmatched: { type: 'array', items: { type: 'string' } },
+    renamedDetected: { type: 'array', items: {
+      type: 'object', additionalProperties: false,
+      properties: { detectedName: { type: 'string' }, name: { type: 'string' } },
+      required: ['detectedName', 'name'],
+    } },
   },
-  required: ['components', 'unmatched', 'resolvedUnmatched'],
+  required: ['components', 'unmatched', 'resolvedUnmatched', 'renamedDetected'],
 };
 
 function getMessageText(completion) {
@@ -466,7 +473,7 @@ app.post('/api/ai/meal-photo-estimate', aiLimiter, async (req, res) => {
     })) : [];
     const unmatched = Array.isArray(parsed.unmatched) ? parsed.unmatched.slice(0, 15).map(item => String(item).trim().slice(0, 100)).filter(Boolean) : [];
     const resolvedUnmatched = Array.isArray(parsed.resolvedUnmatched) ? parsed.resolvedUnmatched.slice(0, 30).map(item => String(item).trim().slice(0, 100)).filter(Boolean) : [];
-    return res.json({ components, unmatched, resolvedUnmatched });
+    return res.json({ components, unmatched, resolvedUnmatched, renamedDetected: [] });
   } catch (error) {
     console.error('Pookalories photo meal estimate failed:', error?.message || error);
     const failure = getAiFailure(error, 'Die KI-Fotoanalyse ist fehlgeschlagen. Bitte versuche es mit einem anderen Foto erneut.');
@@ -501,15 +508,16 @@ app.post('/api/ai/meal-estimate', aiLimiter, async (req, res) => {
           content: [
             'Du bist die präzise Lebensmittel- und Portionsanalyse für die Ernährungs-App Pookalories. Antworte ausschließlich als JSON gemäß dem vorgegebenen JSON-Schema.',
             'Analysiere den gesamten deutschen Freitext und finde ALLE tatsächlich gegessenen Lebensmittel und Zutaten, einschließlich Zutaten in zusammengesetzten Gerichten, Belägen, Soßen, Beilagen und Getränken.',
-            'Die lokal bereits erkannten Lebensmittel sind im Input aufgeführt. Füge diese NICHT erneut hinzu und ändere ihre Mengen nicht. Finde nur zusätzliche, noch nicht erkannte Lebensmittel.',
-            'Achte besonders auf zusammengesetzte Gerichte: Wenn ein Gericht wie Döner, Burger, Pizza, Sandwich oder Wrap genannt wird und seine Füllungen/Zutaten bereits einzeln erkannt wurden, zähle nicht zusätzlich das komplette Gericht. Wenn das komplette Gericht noch nicht erkannt wurde, gib entweder das Gericht als Ganzes ODER seine einzelnen Bestandteile aus, niemals beides.',
+            'Prüfe den gesamten Satz im Zusammenhang und kontrolliere ausdrücklich auch die lokalen Treffer. Die lokale Erkennung ist eine erste Näherung und kann Produktnamen aufteilen oder falsch zuordnen.',
+            'Füge lokal erkannte Lebensmittel NICHT erneut als zusätzliche Komponente hinzu und ändere ihre Mengen nicht. Wenn ein lokaler Treffer aber eindeutig nur ein Teil eines Markennamens oder Produktnamens ist, gib in renamedDetected den exakten lokalen detectedName und den vollständigen, kontextuell korrekten Produktnamen zurück. Beispiel: lokaler Treffer „Energy Drink“, Text „Kong Strong Energy Drink“ → benenne exakt „Energy Drink“ in „Kong Strong Energy Drink“ um. Erfinde keine Marke und benenne nur bei eindeutiger Übereinstimmung um.',
+            'Finde zusätzlich alle tatsächlich gegessenen, noch nicht erkannten Lebensmittel. Achte besonders auf zusammengesetzte Gerichte: Wenn ein Gericht wie Döner, Burger, Pizza, Sandwich oder Wrap genannt wird und seine Füllungen/Zutaten bereits einzeln erkannt wurden, zähle nicht zusätzlich das komplette Gericht. Wenn das komplette Gericht noch nicht erkannt wurde, gib entweder das Gericht als Ganzes ODER seine einzelnen Bestandteile aus, niemals beides.',
             'Wenn eine Zubereitungsform wie Rührei, Omelett oder Porridge nur die Zubereitung einer bereits erkannten Zutat beschreibt, füge nicht zusätzlich eine zweite Portion desselben Grund-Lebensmittels hinzu.',
             'Ignoriere reine Zubereitungswörter, Adjektive, Mahlzeitenamen und Gewürze ohne relevante Menge. Erkenne umgangssprachliche Namen, Flexionen, Tippfehler, phonetische Schreibweisen und Markennamen, aber erfinde keine Marke. Interpretiere „hafer cusine“ beispielsweise als Hafer-Cuisine, sofern der Kontext eindeutig ist.',
             'Leite Mengen aus konkreten Angaben ab. Nutze realistische typische Portionsgrößen nur, wenn keine Menge genannt ist. Berücksichtige Wörter wie groß, klein, etwas, Schuss, Scheibe, Stück, Becher, Schüssel und Teller.',
             'Gib Nährwerte pro 100 g als plausible Durchschnittswerte an. Bei Flüssigkeiten rechne ml näherungsweise in g um. Werte sind Schätzungen, keine Produktetikett-Daten.',
             'Die lokalen unbekannten Wörter stehen separat im Feld localUnmatched. Prüfe jedes davon. Wenn du es als Tippfehler, Flexion oder Schreibvariante einer von dir erkannten Zutat identifizierst, gib den ursprünglichen Wortlaut exakt in resolvedUnmatched zurück. Wenn es eine weitere erkennbare Zutat ist, ergänze sie in components und markiere den ursprünglichen Begriff ebenfalls als resolvedUnmatched. Wenn es nicht sicher identifizierbar ist, gib es in unmatched zurück. Lass niemals eine erkennbare Zutat stillschweigend weg.',
             'Keine doppelten Zutaten. Keine Lebensmittel hinzufügen, die nicht ausdrücklich oder eindeutig im Text enthalten sind. Maximal 15 zusätzliche Bestandteile.',
-            'confidencePercent ist eine vorsichtige Schätzzahl von 35 bis 78; bei generischen Gerichten oder unklarer Menge niedriger. Keine Scheingenauigkeit.',
+            'Gib renamedDetected als leeres Array zurück, wenn keine lokalen Treffer eindeutig umbenannt werden müssen. confidencePercent ist eine vorsichtige Schätzzahl von 35 bis 78; bei generischen Gerichten oder unklarer Menge niedriger. Keine Scheingenauigkeit.',
           ].join(' '),
         },
         { role: 'user', content: JSON.stringify({ mealText: text, alreadyDetected: detected, localUnmatched }) },
@@ -527,7 +535,12 @@ app.post('/api/ai/meal-estimate', aiLimiter, async (req, res) => {
     ) : [];
     const unmatched = Array.isArray(parsed.unmatched) ? parsed.unmatched.slice(0, 15).map(item => String(item).slice(0, 100)) : [];
     const resolvedUnmatched = Array.isArray(parsed.resolvedUnmatched) ? parsed.resolvedUnmatched.slice(0, 30).map(item => String(item).slice(0, 100)) : [];
-    return res.json({ components, unmatched, resolvedUnmatched });
+    const renamedDetected = Array.isArray(parsed.renamedDetected) ? parsed.renamedDetected.slice(0, 20).flatMap(item => {
+      const detectedName = String(item?.detectedName || '').trim().slice(0, 100);
+      const name = String(item?.name || '').trim().slice(0, 100);
+      return detectedName && name ? [{ detectedName, name }] : [];
+    }) : [];
+    return res.json({ components, unmatched, resolvedUnmatched, renamedDetected });
   } catch (error) {
     console.error('Pookalories meal estimate failed:', error?.message || error);
     const failure = getAiFailure(error, 'Die KI-Erkennung ist fehlgeschlagen. Die lokale Erkennung bleibt verfügbar.');
@@ -537,7 +550,7 @@ app.post('/api/ai/meal-estimate', aiLimiter, async (req, res) => {
 
 const recipeIdeasSchema = {
   type: 'object', additionalProperties: false,
-  properties: { recipes: { type: 'array', items: {
+  properties: { recipes: { type: 'array', minItems: 7, maxItems: 7, items: {
     type: 'object', additionalProperties: false,
     properties: {
       meal: { type: 'string', enum: ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack'] },
@@ -571,20 +584,33 @@ app.post('/api/ai/recipe-ideas', aiLimiter, async (req, res) => {
         { role: 'user', content: JSON.stringify({ calorieGoal, proteinGoalG, savedFavoriteFoods: preferences, servings: 1, veganOnly }) },
       ],
       response_format: { type: 'json_schema', json_schema: { name: 'recipe_ideas', strict: true, schema: recipeIdeasSchema } },
-      reasoning_effort: 'low', thinking_level: 'MINIMAL', temperature: 0.35, max_completion_tokens: 4600,
+      reasoning_effort: 'low', thinking_level: 'MINIMAL', temperature: 0.35, max_completion_tokens: 8192, timeout_ms: 60_000,
     });
     const raw = getMessageText(completion);
     if (!raw) return res.status(502).json({ error: 'Pookie hat keine Rezeptideen zurückgegeben.' });
     const parsed = JSON.parse(raw);
-    const meals = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack'];
-    const recipes = Array.isArray(parsed.recipes) ? parsed.recipes.slice(0, 7).filter(item =>
-      meals.includes(item.meal) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan) && typeof item.title === 'string' && item.title.length <= 100 && typeof item.description === 'string' && item.description.length <= 260 && typeof item.flexibleTip === 'string' && item.flexibleTip.length <= 260 &&
+    const distribution = [['Frühstück', 2], ['Mittagessen', 2], ['Abendessen', 2], ['Snack', 1]];
+    const normalized = (Array.isArray(parsed.recipes) ? parsed.recipes : []).map(item => ({
+      meal: String(item?.meal || '').trim(), title: String(item?.title || '').trim(),
+      description: String(item?.description || '').trim(), prepMinutes: Math.round(Number(item?.prepMinutes)),
+      kcal: Number(item?.kcal), proteinG: Number(item?.proteinG), carbsG: Number(item?.carbsG), fatG: Number(item?.fatG),
+      ingredients: Array.isArray(item?.ingredients) ? item.ingredients.map(value => String(value || '').trim()).filter(Boolean) : [],
+      steps: Array.isArray(item?.steps) ? item.steps.map(value => String(value || '').trim()).filter(Boolean) : [],
+      flexibleTip: String(item?.flexibleTip || '').trim(), isVegan: item?.isVegan,
+    })).filter(item =>
+      distribution.some(([meal]) => meal === item.meal) && item.title.length > 0 && item.title.length <= 100 &&
+      item.description.length > 0 && item.description.length <= 260 && item.flexibleTip.length > 0 && item.flexibleTip.length <= 260 &&
       Number.isFinite(item.prepMinutes) && item.prepMinutes >= 1 && item.prepMinutes <= 240 &&
       ['kcal', 'proteinG', 'carbsG', 'fatG'].every(key => Number.isFinite(item[key]) && item[key] >= 0 && item[key] <= 3000) &&
-      Array.isArray(item.ingredients) && item.ingredients.length >= 2 && item.ingredients.length <= 15 && item.ingredients.every(value => typeof value === 'string' && value.length <= 160) &&
-      Array.isArray(item.steps) && item.steps.length >= 2 && item.steps.length <= 7 && item.steps.every(value => typeof value === 'string' && value.length <= 300)
-    ) : [];
-    if (recipes.length !== 7 || meals.some(meal => !recipes.some(item => item.meal === meal))) return res.status(502).json({ error: 'Die Rezeptantwort war unvollständig. Bitte erneut versuchen.' });
+      item.ingredients.length >= 2 && item.ingredients.length <= 15 && item.ingredients.every(value => value.length <= 160) &&
+      item.steps.length >= 2 && item.steps.length <= 7 && item.steps.every(value => value.length > 0 && value.length <= 300) &&
+      typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)
+    );
+    const recipes = distribution.flatMap(([meal, count]) => normalized.filter(item => item.meal === meal).slice(0, count));
+    if (recipes.length !== 7 || distribution.some(([meal, count]) => recipes.filter(item => item.meal === meal).length !== count)) {
+      console.warn('Pookalories recipe response incomplete:', { returned: Array.isArray(parsed.recipes) ? parsed.recipes.length : 0, valid: normalized.length, veganOnly });
+      return res.status(502).json({ error: 'Die Rezeptantwort war unvollständig. Bitte erneut versuchen.' });
+    }
     return res.json({ recipes });
   } catch (error) {
     console.error('Pookalories recipe ideas failed:', error?.message || error);

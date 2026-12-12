@@ -632,13 +632,21 @@ export type AiMealEstimateResult = {
   unmatched: string[];
   /** Original local parser terms that the AI confidently resolved as typos/aliases/recognized foods. */
   resolvedUnmatched?: string[];
+  renamedDetected?: Array<{ detectedName: string; name: string }>;
 };
 
-/** Adds only AI-discovered foods to the deterministic local estimate. */
+/** Adds AI discoveries and applies exact-name context corrections to local detections. */
 export function mergeAiMealEstimate(local: MealEstimate, ai: AiMealEstimateResult): MealEstimate {
   const normalize = (value: string) => value.toLocaleLowerCase('de-DE')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const known = local.components.map(component => normalize(component.foodName)).filter(Boolean);
+  const renames = (Array.isArray(ai.renamedDetected) ? ai.renamedDetected : [])
+    .map(item => ({ detectedName: normalize(String(item.detectedName || '')), name: String(item.name || '').trim() }))
+    .filter(item => item.detectedName && item.name);
+  const contextCheckedComponents = local.components.map(component => {
+    const rename = renames.find(item => normalize(component.foodName) === item.detectedName);
+    return rename ? { ...component, foodName: rename.name } : component;
+  });
+  const known = contextCheckedComponents.map(component => normalize(component.foodName)).filter(Boolean);
   const isDuplicate = (key: string) => known.some(existing => {
     if (existing === key) return true;
     const a = new Set(existing.split(' '));
@@ -688,5 +696,5 @@ export function mergeAiMealEstimate(local: MealEstimate, ai: AiMealEstimateResul
       && !addedNames.some(name => name.includes(normalizedItem) || normalizedItem.includes(name))
       && !unresolved.some(name => normalize(name) === normalizedItem);
   });
-  return summarizeMealEstimate([...local.components, ...additions], [...new Set([...unresolved, ...fallbackUnknown])]);
+  return summarizeMealEstimate([...contextCheckedComponents, ...additions], [...new Set([...unresolved, ...fallbackUnknown])]);
 }

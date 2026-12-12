@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { createCustomFood, db, deleteCustomFood as removeCustomFood, exportAllData, getCurrentTrainingPlan, getPreferences, getProfile, getSavedFoods, getTrainingPreferences, importAllData, initializeDatabase, saveCurrentTrainingPlan, savePreferences, saveProfile, saveTrainingPreferences, toggleFoodFavorite } from './db';
 import { findOpenFoodFactsBarcode, searchOpenFoodFacts } from './lib/openFoodFacts';
-import { apiUrl, getApiBaseUrl, setApiBaseUrl, getAiApiKey, aiRequestHeaders } from './lib/api';
+import { apiUrl, getAiApiKey, aiRequestHeaders } from './lib/api';
 import { estimateMealFromText, mergeAiMealEstimate, recalculateMealComponent, summarizeMealEstimate, type AiMealEstimateResult } from './lib/mealEstimator';
 import { estimateActiveCalories, exerciseCatalog, getActivity } from './lib/exerciseCatalog';
 import { readHealthConnectSteps } from './lib/healthConnect';
@@ -51,12 +51,18 @@ const fallbackRecipes: RecipeIdea[] = [
   { meal: 'Mittagessen', title: 'Hähnchen-Reis-Bowl', description: 'Eine sättigende Bowl mit Gemüse und Joghurt-Kräuter-Dip.', prepMinutes: 25, kcal: 620, proteinG: 43, carbsG: 72, fatG: 16, ingredients: ['150 g Hähnchenbrust', '75 g Reis (roh)', '150 g Paprika und Gurke', '80 g Joghurt natur', '1 TL Olivenöl', 'Kräuter, Salz und Pfeffer'], steps: ['Reis nach Packungsangabe kochen.', 'Hähnchen würzen und in wenig Öl durchbraten.', 'Gemüse klein schneiden.', 'Joghurt mit Kräutern verrühren und alles in einer Bowl anrichten.'], flexibleTip: 'Für eine vegetarische Variante Kichererbsen oder Tofu verwenden.' },
   { meal: 'Abendessen', title: 'Schnelle Gemüse-Bohnen-Pfanne', description: 'Warme Pfanne mit Bohnen, Tomaten und etwas Feta.', prepMinutes: 20, kcal: 510, proteinG: 25, carbsG: 48, fatG: 20, ingredients: ['150 g Kidneybohnen (abgetropft)', '200 g gehackte Tomaten', '1 kleine Zucchini', '½ Zwiebel', '40 g Feta', '1 TL Olivenöl', 'Paprika und Oregano'], steps: ['Zwiebel und Zucchini klein schneiden.', 'Gemüse in Olivenöl kurz anbraten.', 'Tomaten und Bohnen zugeben und 10 Minuten köcheln lassen.', 'Würzen und mit Feta bestreuen.'], flexibleTip: 'Mit Vollkornbrot servieren oder Feta durch eine pflanzliche Alternative ersetzen.' },
   { meal: 'Snack', title: 'Hüttenkäse-Knäckebrot', description: 'Herzhafter Snack mit Hüttenkäse, Tomate und Schnittlauch.', prepMinutes: 5, kcal: 235, proteinG: 20, carbsG: 24, fatG: 7, ingredients: ['150 g Hüttenkäse', '2 Scheiben Knäckebrot', '1 Tomate', 'Schnittlauch', 'Pfeffer'], steps: ['Tomate würfeln.', 'Hüttenkäse mit Tomate und Schnittlauch verrühren.', 'Auf Knäckebrot verteilen und pfeffern.'], flexibleTip: 'Statt Knäckebrot passen auch Vollkorntoast oder Gurkenscheiben.' },
+  { meal: 'Frühstück', title: 'Beeren-Quark-Müsli', description: 'Proteinreiches Frühstück mit Quark, Beeren und knusprigem Müsli.', prepMinutes: 6, kcal: 420, proteinG: 31, carbsG: 49, fatG: 11, ingredients: ['200 g Magerquark', '100 g Beeren', '35 g Müsli', '1 TL Honig', 'Etwas Wasser'], steps: ['Quark mit etwas Wasser cremig rühren.', 'Beeren waschen und auf den Quark geben.', 'Müsli und Honig darüber verteilen.'], flexibleTip: 'Mit Skyr oder Sojajoghurt funktioniert die Bowl ebenfalls.' },
+  { meal: 'Mittagessen', title: 'Mediterraner Couscous-Salat', description: 'Schneller Couscous mit Gurke, Tomate und Feta.', prepMinutes: 15, kcal: 545, proteinG: 21, carbsG: 75, fatG: 17, ingredients: ['75 g Couscous', '100 g Gurke', '100 g Tomate', '40 g Feta', '1 TL Olivenöl', 'Zitronensaft'], steps: ['Couscous mit heißem Wasser quellen lassen.', 'Gemüse würfeln und Feta zerbröseln.', 'Alles mit Öl und Zitronensaft vermengen.'], flexibleTip: 'Für mehr Protein Kichererbsen ergänzen.' },
+  { meal: 'Abendessen', title: 'Ofenlachs mit Kartoffeln', description: 'Ein unkompliziertes Blechgericht mit Lachs und Gemüse.', prepMinutes: 30, kcal: 610, proteinG: 38, carbsG: 58, fatG: 23, ingredients: ['150 g Lachsfilet', '200 g Kartoffeln', '100 g Brokkoli', '1 TL Olivenöl', 'Zitrone', 'Dill'], steps: ['Kartoffeln klein schneiden und 15 Minuten vorbacken.', 'Lachs und Brokkoli dazugeben.', 'Weitere 12–15 Minuten garen und mit Zitrone servieren.'], flexibleTip: 'Brokkoli lässt sich durch grüne Bohnen ersetzen.' },
 ];
 const fallbackVeganRecipes: RecipeIdea[] = [
   { meal: 'Frühstück', title: 'Apfel-Zimt-Porridge', description: 'Warmes Hafer-Porridge mit Apfel und Zimt – mit Wasser oder Pflanzendrink.', prepMinutes: 8, kcal: 390, proteinG: 11, carbsG: 67, fatG: 9, isVegan: true, ingredients: ['60 g Haferflocken', '200 ml Haferdrink oder Wasser', '1 kleiner Apfel', '1 TL Erdnussmus', 'Zimt'], steps: ['Haferflocken mit Haferdrink oder Wasser in einem Topf erwärmen.', 'Apfel würfeln und die Hälfte kurz mitköcheln lassen.', 'Porridge in eine Schüssel geben.', 'Mit restlichem Apfel, Erdnussmus und Zimt toppen.'], flexibleTip: 'Funktioniert auch mit Banane oder Birne.' },
   { meal: 'Mittagessen', title: 'Kichererbsen-Tomaten-Pfanne', description: 'Ein günstiges Vorratsgericht aus Kichererbsen, Tomaten und Reis.', prepMinutes: 18, kcal: 520, proteinG: 18, carbsG: 82, fatG: 11, isVegan: true, ingredients: ['150 g Kichererbsen (Dose, abgetropft)', '200 g gehackte Tomaten', '60 g Reis (roh)', '½ Zwiebel', '1 TL Öl', 'Paprika, Salz und Pfeffer'], steps: ['Reis nach Packungsangabe kochen.', 'Zwiebel würfeln und in wenig Öl glasig anbraten.', 'Tomaten und Kichererbsen zugeben und 10 Minuten köcheln lassen.', 'Würzen und mit dem Reis servieren.'], flexibleTip: 'Statt Reis passen Brot, Couscous oder Kartoffeln.' },
   { meal: 'Abendessen', title: 'Ofenkartoffel mit Kräuter-Hummus', description: 'Knusprige Kartoffeln mit Hummus und frischem Rohkost-Gemüse.', prepMinutes: 30, kcal: 480, proteinG: 14, carbsG: 73, fatG: 14, isVegan: true, ingredients: ['250 g Kartoffeln', '60 g Hummus', '½ Gurke', '1 Karotte', '1 TL Öl', 'Pfeffer und Kräuter'], steps: ['Backofen auf 210 °C Ober-/Unterhitze vorheizen.', 'Kartoffeln in Spalten schneiden, mit Öl vermengen und 25 Minuten backen.', 'Gurke und Karotte in Stifte schneiden.', 'Kartoffeln mit Hummus und Rohkost servieren.'], flexibleTip: 'Die Kartoffeln lassen sich auch in der Heißluftfritteuse zubereiten.' },
   { meal: 'Snack', title: 'Bananen-Erdnuss-Happen', description: 'Ein schneller Snack aus Banane, Erdnussmus und Haferflocken.', prepMinutes: 5, kcal: 260, proteinG: 8, carbsG: 36, fatG: 10, isVegan: true, ingredients: ['1 Banane', '1 EL Erdnussmus', '20 g Haferflocken', 'Etwas Zimt'], steps: ['Banane in dicke Scheiben schneiden.', 'Erdnussmus auf den Scheiben verteilen.', 'Haferflocken und Zimt darüberstreuen.'], flexibleTip: 'Mit Apfelspalten funktioniert es ebenfalls.' },
+  { meal: 'Frühstück', title: 'Tofu-Scramble-Toast', description: 'Würziger Tofu mit Tomaten auf knusprigem Vollkorntoast.', prepMinutes: 12, kcal: 430, proteinG: 24, carbsG: 48, fatG: 15, isVegan: true, ingredients: ['120 g Naturtofu', '2 Scheiben Vollkorntoast', '1 Tomate', 'Kurkuma', '1 TL Olivenöl'], steps: ['Tofu mit einer Gabel zerdrücken.', 'Mit Kurkuma würzen und in Öl anbraten.', 'Tomate würfeln und kurz mit erwärmen.', 'Auf Toast servieren.'], flexibleTip: 'Mit Räuchertofu wird es kräftiger.' },
+  { meal: 'Mittagessen', title: 'Bunte Bohnen-Reis-Bowl', description: 'Sättigende Bowl mit Kidneybohnen, Reis und knackigem Gemüse.', prepMinutes: 20, kcal: 560, proteinG: 19, carbsG: 91, fatG: 10, isVegan: true, ingredients: ['70 g Reis (roh)', '120 g Kidneybohnen', '100 g Mais', '½ Paprika', 'Limettensaft'], steps: ['Reis nach Packungsangabe kochen.', 'Bohnen und Mais abspülen.', 'Paprika würfeln und alles mit Limettensaft mischen.'], flexibleTip: 'Mit Salsa oder frischen Kräutern abrunden.' },
+  { meal: 'Abendessen', title: 'Cremige Pilz-Spinat-Pasta', description: 'Pasta mit Champignons und Spinat in einer pflanzlichen Sauce.', prepMinutes: 20, kcal: 535, proteinG: 19, carbsG: 78, fatG: 14, isVegan: true, ingredients: ['80 g Nudeln', '120 g Champignons', '80 g Blattspinat', '100 ml Hafercuisine', '1 Knoblauchzehe'], steps: ['Nudeln kochen.', 'Pilze und Knoblauch anbraten.', 'Spinat und Hafercuisine zugeben und kurz köcheln.', 'Mit Nudeln vermengen.'], flexibleTip: 'Mit Erbsen wird die Sauce proteinreicher.' },
 ];
 const veganRotationOptions: Record<string, RecipeIdea[]> = {
   Frühstück: [
@@ -480,17 +486,26 @@ function App() {
           preferences: savedFoods.filter(food => food.isFavorite).slice(0, 8).map(food => food.name),
           veganOnly,
         }),
-        signal: AbortSignal.timeout(35000),
+        signal: AbortSignal.timeout(65000),
       });
       const data = await response.json() as { recipes?: RecipeIdea[]; error?: string };
       if (!response.ok) throw new Error(data.error || 'Rezeptideen sind gerade nicht verfügbar.');
       const validMeals = new Set<MealType>(mealTypes);
-      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item => validMeals.has(item.meal) && item.title && Array.isArray(item.ingredients) && Array.isArray(item.steps) && typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)).slice(0, 7) : [];
-      if (valid.length !== 7) throw new Error('Die KI hat nicht alle sieben Rezeptideen vollständig zurückgegeben.');
+      const valid = Array.isArray(data.recipes) ? data.recipes.filter(item =>
+        validMeals.has(item.meal) && typeof item.title === 'string' && item.title.trim().length > 0 &&
+        typeof item.description === 'string' && item.description.trim().length > 0 &&
+        typeof item.flexibleTip === 'string' && item.flexibleTip.trim().length > 0 &&
+        Number.isFinite(item.prepMinutes) && item.prepMinutes > 0 &&
+        ['kcal', 'proteinG', 'carbsG', 'fatG'].every(key => Number.isFinite(Number(item[key])) && Number(item[key]) >= 0) &&
+        Array.isArray(item.ingredients) && item.ingredients.length >= 2 && item.ingredients.every(value => typeof value === 'string' && value.trim().length > 0) &&
+        Array.isArray(item.steps) && item.steps.length >= 2 && item.steps.every(value => typeof value === 'string' && value.trim().length > 0) &&
+        typeof item.isVegan === 'boolean' && (!veganOnly || item.isVegan)
+      ).slice(0, 7) : [];
+      if (valid.length !== 7 || !mealTypes.every(type => valid.some(item => item.meal === type))) throw new Error('Die KI hat keine sieben vollständigen Rezeptideen geliefert. Bitte erneut versuchen.');
       setRecipeIdeas(valid);
       try { localStorage.setItem(cacheKey, JSON.stringify(valid)); } catch { /* Rezeptideen bleiben im React-State verfügbar. */ }
     } catch (error) {
-      setRecipeIdeas(current => current.length ? current : fallbackRecipes);
+      setRecipeIdeas(current => current.length ? current : (veganOnly ? fallbackVeganRecipes : fallbackRecipes));
       setRecipeError(`${error instanceof Error ? error.message : 'Rezeptideen konnten nicht geladen werden.'} Sieben Basisrezepte bleiben verfügbar.`);
     } finally { setRecipeLoading(false); }
   }
@@ -560,16 +575,16 @@ function App() {
       return;
     }
 
-    if (!localEstimate.unmatched.length || !getAiApiKey()) {
+    if (!getAiApiKey()) {
       setMealAiAnalyzing(false);
       setMealAiMessage(localEstimate.unmatched.length
-        ? 'Sofort lokal analysiert. Unbekannte Begriffe kannst du unten einzeln über Open Food Facts suchen.'
-        : 'Sofort lokal analysiert. Alle Bestandteile konnten deinem Lebensmittelkatalog zugeordnet werden.');
+        ? 'Sofort lokal analysiert. Ohne Gemini-Key kannst du unbekannte Begriffe unten einzeln über Open Food Facts suchen.'
+        : 'Lokal analysiert. Für eine zusätzliche Kontextprüfung kannst du deinen Gemini-Key in den Einstellungen hinterlegen.');
       return;
     }
 
     setMealAiAnalyzing(true);
-    setMealAiMessage('Die erkannten Lebensmittel sind bereits sichtbar. Pookie prüft unbekannte Zutaten im Hintergrund …');
+    setMealAiMessage('Pookie prüft jetzt den vollständigen Satz, Produktnamen und den Zusammenhang aller erkannten Lebensmittel …');
     void (async () => {
       try {
         const response = await fetch(apiUrl('/api/ai/meal-estimate'), {
@@ -1074,7 +1089,7 @@ function App() {
       {page === 'progress' && <ProgressPage selectedDate={selectedDate} totals={totals} entries={entries} water={waterToday} weights={weights} weightInput={weightInput} setWeightInput={setWeightInput} onAddWeight={addWeight} steps={stepsForDay} workouts={workoutsForDay} healthSyncing={healthSyncing} onSyncSteps={syncHealthSteps}/> }
       {page === 'ai' && <AiPage messages={chatMessages} input={chatInput} setInput={setChatInput} busy={chatBusy} onSend={sendChat}/>}
       {page === 'calculator' && <CalorieCalculator onBack={() => setPage('settings')} onApply={(targets) => { void updateProfile(targets); setPage('dashboard'); showToast('Deine Tagesziele wurden gespeichert.'); }}/>}
-      {page === 'settings' && <SettingsPage profile={profile} onSave={updateProfile} theme={theme} onTheme={changeTheme} onExport={exportData} onImport={importData} apiBaseUrl={getApiBaseUrl()} onSaveApiBaseUrl={setApiBaseUrl} aiApiKey={getAiApiKey()} onSaveAiApiKey={saveGeminiKeyForAccount} dashboardLayout={dashboardLayout} onDashboardLayout={changeDashboardLayout}/>}
+      {page === 'settings' && <SettingsPage profile={profile} onSave={updateProfile} theme={theme} onTheme={changeTheme} onExport={exportData} onImport={importData} aiApiKey={getAiApiKey()} onSaveAiApiKey={saveGeminiKeyForAccount} dashboardLayout={dashboardLayout} onDashboardLayout={changeDashboardLayout}/>}
       <div className="layout-spacer layout-spacer-bottom" aria-hidden="true" />
     </main>
     <nav className="mobile-nav" data-pookalories-tour="navigation-mobile">{[{id:'dashboard' as Page,label:'Home',icon:House},{id:'diary' as Page,label:'Tagebuch',icon:BookOpen},{id:'training' as Page,label:'Training',icon:Dumbbell},{id:'progress' as Page,label:'Activity',icon:Activity},{id:'foods' as Page,label:'Suche',icon:Search}] .map(item => { const Icon = item.icon; return <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => setPage(item.id)}><Icon size={19}/><span>{item.label}</span></button>; })}</nav>
@@ -1466,32 +1481,64 @@ function CalorieCalculator({ onBack, onApply }: { onBack:()=>void; onApply:(targ
   return <div className="page-content"><button className="secondary-button" onClick={onBack}>← Zurück zu Einstellungen</button><section className="card"><CardHeader title="Dein Kalorienbedarf" eyebrow="PERSÖNLICHE SCHÄTZUNG"/><p className="settings-copy">Die Berechnung nutzt Alter, Größe, Gewicht und Aktivität. Sie ist eine Orientierung, keine medizinische Vorgabe.</p><div className="calculator-grid"><label className="number-setting">Alter in Jahren<input type="number" min="18" max="100" value={age} onChange={e=>setAge(e.target.value)}/></label><label className="number-setting">Geschlecht für Formel<select value={sex} onChange={e=>setSex(e.target.value as typeof sex)}><option value="female">Weiblich</option><option value="male">Männlich</option><option value="other">Divers / keine Angabe</option></select></label><label className="number-setting">Größe in cm<input type="number" min="130" max="230" value={height} onChange={e=>setHeight(e.target.value)}/></label><label className="number-setting">Gewicht in kg<input type="number" min="35" max="300" step="0.1" value={weight} onChange={e=>setWeight(e.target.value)}/></label><label className="number-setting">Aktivität<select value={activity} onChange={e=>setActivity(e.target.value)}><option value="1.2">Wenig Bewegung</option><option value="1.4">Leicht aktiv (1–3 Tage/Woche)</option><option value="1.55">Mäßig aktiv (3–5 Tage/Woche)</option><option value="1.725">Sehr aktiv (6–7 Tage/Woche)</option></select></label><label className="number-setting">Ziel<select value={goal} onChange={e=>setGoal(e.target.value as typeof goal)}><option value="maintain">Gewicht halten</option><option value="gentle-loss">Langsam abnehmen</option><option value="gentle-gain">Langsam zunehmen</option></select></label></div></section>{valid ? <section className="card calculator-result"><div className="eyebrow">GESCHÄTZTER TAGESBEDARF</div><strong>{Math.round(target).toLocaleString('de-DE')} kcal</strong><p>Grundumsatz ca. {Math.round(bmr).toLocaleString('de-DE')} kcal · Gesamtbedarf ca. {Math.round(tdee).toLocaleString('de-DE')} kcal</p><div className="calculator-macros"><div><b>{protein} g</b><span>Protein</span></div><div><b>{carbs} g</b><span>Kohlenhydrate</span></div><div><b>{fat} g</b><span>Fett</span></div></div>{sex==='other'&&<p className="source-note">Bei dieser Auswahl wird ein mittlerer Formelwert verwendet; der tatsächliche Bedarf kann abweichen.</p>}<button className="primary-button" onClick={()=>onApply({calorieGoal:target,proteinGoalG:protein,carbsGoalG:carbs,fatGoalG:fat})}>Diese Ziele übernehmen</button></section> : <section className="card"><p>Bitte gib gültige Werte ein. Diese Berechnung ist für Erwachsene ab 18 Jahren ausgelegt.</p></section>}<p className="disclaimer"><CircleHelp size={14}/> Keine Diätvorgaben: Bei Schwangerschaft, Erkrankungen, Essstörung oder Unsicherheit bitte den Bedarf mit qualifiziertem Fachpersonal besprechen. Bei niedrigem errechnetem Bedarf nicht eigenständig weiter reduzieren.</p></div>;
 }
 
-function SettingsPage({ profile, onSave, theme, onTheme, onExport, onImport, apiBaseUrl, onSaveApiBaseUrl, aiApiKey, onSaveAiApiKey, dashboardLayout, onDashboardLayout }: { profile: Profile; onSave: (patch: Partial<Profile>) => Promise<void>; theme: ThemeMode; onTheme: (t: ThemeMode) => Promise<void>; onExport: () => Promise<void>; onImport: (file?: File) => Promise<void>; apiBaseUrl: string; onSaveApiBaseUrl: (url: string) => void; aiApiKey: string; onSaveAiApiKey: (key:string)=>Promise<void>; dashboardLayout: DashboardLayout; onDashboardLayout: (layout: DashboardLayout) => void }) {
+function SettingsPage({ profile, onSave, theme, onTheme, onExport, onImport, aiApiKey, onSaveAiApiKey, dashboardLayout, onDashboardLayout }: { profile: Profile; onSave: (patch: Partial<Profile>) => Promise<void>; theme: ThemeMode; onTheme: (t: ThemeMode) => Promise<void>; onExport: () => Promise<void>; onImport: (file?: File) => Promise<void>; aiApiKey: string; onSaveAiApiKey: (key:string)=>Promise<void>; dashboardLayout: DashboardLayout; onDashboardLayout: (layout: DashboardLayout) => void }) {
   const [draft, setDraft] = useState(profile);
-  const [apiDraft, setApiDraft] = useState(apiBaseUrl);
+  const [editingGoals, setEditingGoals] = useState(false);
+  const [editingAiKey, setEditingAiKey] = useState(false);
   const [aiKeyDraft, setAiKeyDraft] = useState(aiApiKey);
   const [aiKeySaving, setAiKeySaving] = useState(false);
-  const [aiKeyMessage, setAiKeyMessage] = useState(() => {
-    try { return localStorage.getItem('pookalories-ai-key-migration-notice') || ''; }
-    catch { return ''; }
-  });
+  const [goalMessage, setGoalMessage] = useState('');
+  const [aiKeyMessage, setAiKeyMessage] = useState(() => { try { return localStorage.getItem('pookalories-ai-key-migration-notice') || ''; } catch { return ''; } });
   useEffect(() => setDraft(profile), [profile]);
-  useEffect(() => setApiDraft(apiBaseUrl), [apiBaseUrl]);
-  useEffect(() => setAiKeyDraft(aiApiKey), [aiApiKey]);
+  useEffect(() => { if (!editingAiKey) setAiKeyDraft(aiApiKey); }, [aiApiKey, editingAiKey]);
   const update = (key: 'calorieGoal' | 'proteinGoalG' | 'carbsGoalG' | 'fatGoalG' | 'waterGoalMl', val: string) => setDraft(prev => ({ ...prev, [key]: Number(val) }));
-  return <div className="page-content settings-page"><p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p><section className="card"><CardHeader title="Deine Tagesziele"/><div className="settings-grid"><NumberSetting label="Kalorienziel" unit="kcal" value={draft.calorieGoal} onChange={v => update('calorieGoal',''+v)}/><NumberSetting label="Protein" unit="g" value={draft.proteinGoalG} onChange={v => update('proteinGoalG',''+v)}/><NumberSetting label="Kohlenhydrate" unit="g" value={draft.carbsGoalG} onChange={v => update('carbsGoalG',''+v)}/><NumberSetting label="Fett" unit="g" value={draft.fatGoalG} onChange={v => update('fatGoalG',''+v)}/><NumberSetting label="Wasserziel" unit="ml" value={draft.waterGoalMl} onChange={v => update('waterGoalMl',''+v)}/></div><button className="primary-button save-settings" onClick={() => void onSave({ calorieGoal: Math.max(500,draft.calorieGoal), proteinGoalG: Math.max(0,draft.proteinGoalG), carbsGoalG: Math.max(0,draft.carbsGoalG), fatGoalG: Math.max(0,draft.fatGoalG), waterGoalMl: Math.max(250,draft.waterGoalMl) })}><Check size={16}/> Ziele speichern</button></section><section className="card"><CardHeader title="Dein persönlicher Google-Gemini-Zugang"/><p className="settings-copy">Pookalories verwendet ausschließlich Google Gemini – keine OpenAI-API. Gemini bietet ein kostenloses API-Kontingent mit Nutzungsgrenzen. Erstelle deinen Key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. Dein Key wird mit deinem Pookalories-Konto synchronisiert und auf weiteren angemeldeten Geräten wiederhergestellt. Auf diesem Gerät bleibt zusätzlich eine lokale Kopie für schnelle KI-Anfragen.</p><label className="number-setting api-url-setting"><span>Google Gemini API-Key</span><input type="password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="AIza… oder AQ.…" value={aiKeyDraft} onChange={e => setAiKeyDraft(e.target.value)}/></label><button className="secondary-button" disabled={aiKeySaving} onClick={async () => {
-    setAiKeySaving(true);
+  async function saveGoals() {
+    try {
+      await onSave({ calorieGoal: Math.max(500,draft.calorieGoal), proteinGoalG: Math.max(0,draft.proteinGoalG), carbsGoalG: Math.max(0,draft.carbsGoalG), fatGoalG: Math.max(0,draft.fatGoalG), waterGoalMl: Math.max(250,draft.waterGoalMl) });
+      setEditingGoals(false); setGoalMessage('Deine Tagesziele wurden gespeichert.');
+    } catch (error) { setGoalMessage(error instanceof Error ? error.message : 'Die Tagesziele konnten nicht gespeichert werden.'); }
+  }
+  async function saveGeminiKey() {
+    setAiKeySaving(true); setAiKeyMessage('');
     try {
       await onSaveAiApiKey(aiKeyDraft);
       setAiKeyMessage('Google-Gemini-Key wurde mit deinem Pookalories-Konto synchronisiert.');
-    } catch (error) {
-      setAiKeyMessage(error instanceof Error ? error.message : 'Der Google-Gemini-Key konnte nicht synchronisiert werden.');
-    } finally {
-      setAiKeySaving(false);
-    }
-  }}>{aiKeySaving ? 'Wird synchronisiert …' : 'Gemini-Key speichern'}</button>{aiKeyMessage && <p className="auth-message" role="status">{aiKeyMessage}</p>}<p className="source-note">Ohne eigenen Key sind Rezeptideen, Mahlzeiten-KI und Pookie AI deaktiviert. Deinen Key kannst du jederzeit löschen.</p><div className="api-url-setting"><span className="number-setting">Serveradresse</span><input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://pookalories.onrender.com" value={apiDraft} onChange={e => setApiDraft(e.target.value)}/><button className="secondary-button" onClick={() => onSaveApiBaseUrl(apiDraft)}>Serveradresse speichern</button></div></section><section className="card"><CardHeader title="Kalorienbedarf berechnen"/><p className="settings-copy">Lass deinen ungefähren Tagesbedarf und ausgewogene Makroziele berechnen – ohne Crash-Diäten oder unrealistische Versprechen.</p><button className="primary-button" onClick={() => window.dispatchEvent(new Event("pookalories:open-calculator"))}>Bedarf berechnen</button></section><section className="card"><CardHeader title="Darstellung"/><p className="settings-copy">Wähle dein Farbschema und das Dashboard-Layout. Die Vorschau zeigt dir den grundsätzlichen Aufbau.</p><div className="theme-options"><button className={theme==='light'?'selected':''} onClick={() => void onTheme('light')}><Sun size={18}/> Hell</button><button className={theme==='dark'?'selected':''} onClick={() => void onTheme('dark')}><Moon size={18}/> Dunkel</button></div><div className="dashboard-layout-options">{([{id:'balanced',label:'Ausgewogen',description:'Kalorien und Mahlzeiten links, Tagesinfos rechts.'},{id:'compact',label:'Kompakt',description:'Mehr Inhalte nebeneinander, weniger Scrollen.'},{id:'focus',label:'Fokus',description:'Große Hauptkarten und Zusatzinfos darunter.'}] as {id:DashboardLayout;label:string;description:string}[]).map(item=><button type="button" key={item.id} className={'dashboard-layout-choice'+(dashboardLayout===item.id?' selected':'')} aria-pressed={dashboardLayout===item.id} onClick={()=>onDashboardLayout(item.id)}><span className={'layout-preview layout-preview-'+item.id}><i/><i/><i/><i/><i/></span><b>{item.label}</b><small>{item.description}</small><span className="layout-choice-status">{dashboardLayout===item.id?'Ausgewählt':'Layout auswählen'}</span></button>)}</div></section><section className="card"><CardHeader title="Deine Daten"/><p className="settings-copy">Deine Einträge liegen auf diesem Gerät im Browser-Speicher (IndexedDB). Erstelle regelmäßig ein Backup, um Datenverlust bei einem Geräte- oder Browserwechsel zu vermeiden.</p><div className="backup-actions"><button className="secondary-button" onClick={() => void onExport()}><ArrowDownToLine size={16}/> Backup exportieren</button><label className="secondary-button file-label">Backup importieren<input type="file" accept="application/json" onChange={e => void onImport(e.target.files?.[0])}/></label></div><p className="source-note">Deine Einträge werden lokal gespeichert und bei Anmeldung automatisch mit deinem E-Mail-Konto synchronisiert. Beim Wechsel des Kontos werden die Daten des jeweiligen Kontos geladen; lokale Werte eines anderen Kontos werden nicht übernommen.</p></section></div>;
+      setEditingAiKey(false);
+    } catch (error) { setAiKeyMessage(error instanceof Error ? error.message : 'Der Google-Gemini-Key konnte nicht synchronisiert werden.'); }
+    finally { setAiKeySaving(false); }
+  }
+  return <div className="page-content settings-page">
+    <p className="page-intro">Deine Ziele, Darstellung und Datensicherung.</p>
+    <section className="card">
+      <CardHeader title="Deine Tagesziele"/>
+      <div className="settings-grid">
+        <NumberSetting label="Kalorienziel" unit="kcal" value={draft.calorieGoal} disabled={!editingGoals} onChange={v => update('calorieGoal',''+v)}/>
+        <NumberSetting label="Protein" unit="g" value={draft.proteinGoalG} disabled={!editingGoals} onChange={v => update('proteinGoalG',''+v)}/>
+        <NumberSetting label="Kohlenhydrate" unit="g" value={draft.carbsGoalG} disabled={!editingGoals} onChange={v => update('carbsGoalG',''+v)}/>
+        <NumberSetting label="Fett" unit="g" value={draft.fatGoalG} disabled={!editingGoals} onChange={v => update('fatGoalG',''+v)}/>
+        <NumberSetting label="Wasserziel" unit="ml" value={draft.waterGoalMl} disabled={!editingGoals} onChange={v => update('waterGoalMl',''+v)}/>
+      </div>
+      {editingGoals ? <div className="settings-edit-actions"><button className="primary-button save-settings" onClick={() => void saveGoals()}><Check size={16}/> Änderungen speichern</button><button className="secondary-button" onClick={() => { setDraft(profile); setEditingGoals(false); setGoalMessage(''); }}>Abbrechen</button></div> : <button className="secondary-button settings-edit-button" onClick={() => { setDraft(profile); setGoalMessage(''); setEditingGoals(true); }}>Bearbeiten</button>}
+      {goalMessage && <p className="auth-message" role="status">{goalMessage}</p>}
+    </section>
+    <section className="card">
+      <CardHeader title="Dein persönlicher Google-Gemini-Zugang"/>
+      <p className="settings-copy">Pookalories verwendet ausschließlich Google Gemini – keine OpenAI-API. Gemini bietet ein kostenloses API-Kontingent mit Nutzungsgrenzen. Erstelle deinen Key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. Dein Key wird mit deinem Pookalories-Konto synchronisiert und auf weiteren angemeldeten Geräten wiederhergestellt. Auf diesem Gerät bleibt zusätzlich eine lokale Kopie für schnelle KI-Anfragen.</p>
+      <label className="number-setting api-url-setting"><span>Google Gemini API-Key</span><input type="password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="AIza… oder AQ.…" value={aiKeyDraft} disabled={!editingAiKey} onChange={e => setAiKeyDraft(e.target.value)}/></label>
+      {editingAiKey ? <div className="settings-edit-actions"><button className="primary-button" disabled={aiKeySaving} onClick={() => void saveGeminiKey()}>{aiKeySaving ? 'Wird synchronisiert …' : 'Änderungen übernehmen'}</button><button className="secondary-button" disabled={aiKeySaving} onClick={() => { setAiKeyDraft(aiApiKey); setEditingAiKey(false); setAiKeyMessage(''); }}>Abbrechen</button></div> : <button className="secondary-button settings-edit-button" onClick={() => { if (window.confirm('Möchtest du deinen Google-Gemini-API-Key WIRKLICH ändern? Die Änderung wirkt sich auf alle Geräte deines Kontos aus.')) { setAiKeyDraft(aiApiKey); setAiKeyMessage(''); setEditingAiKey(true); } }}>Bearbeiten</button>}
+      {aiKeyMessage && <p className="auth-message" role="status">{aiKeyMessage}</p>}
+      <p className="source-note">Ohne eigenen Key sind Rezeptideen, Mahlzeiten-KI und Pookie AI deaktiviert. Deinen Key kannst du jederzeit löschen, indem du ihn im Bearbeiten-Modus leerst und die Änderung bestätigst.</p>
+    </section>
+    <section className="card"><CardHeader title="Kalorienbedarf berechnen"/><p className="settings-copy">Lass deinen ungefähren Tagesbedarf und ausgewogene Makroziele berechnen – ohne Crash-Diäten oder unrealistische Versprechen.</p><button className="primary-button" onClick={() => window.dispatchEvent(new Event("pookalories:open-calculator"))}>Bedarf berechnen</button></section>
+    <section className="card">
+      <CardHeader title="Darstellung"/><p className="settings-copy">Wähle dein Farbschema und das Dashboard-Layout. Die Vorschau zeigt dir den grundsätzlichen Aufbau.</p>
+      <div className="theme-options"><button className={theme==='light'?'selected':''} onClick={() => void onTheme('light')}><Sun size={18}/> Hell</button><button className={theme==='dark'?'selected':''} onClick={() => void onTheme('dark')}><Moon size={18}/> Dunkel</button></div>
+      <div className="dashboard-layout-options">{([{id:'balanced',label:'Ausgewogen',description:'Kalorien und Mahlzeiten links, Tagesinfos rechts.'},{id:'compact',label:'Kompakt',description:'Alle Karten in einem dichten Raster mit weniger Scrollen.'},{id:'focus',label:'Fokus',description:'Große Hauptkarten und Zusatzinfos in eigenen Reihen.'}] as {id:DashboardLayout;label:string;description:string}[]).map(item=><button type="button" key={item.id} className={'dashboard-layout-choice'+(dashboardLayout===item.id?' selected':'')} aria-pressed={dashboardLayout===item.id} onClick={()=>onDashboardLayout(item.id)}><span className={'layout-preview layout-preview-'+item.id}><i/><i/><i/><i/><i/></span><b>{item.label}</b><small>{item.description}</small><span className="layout-choice-status">{dashboardLayout===item.id?'Ausgewählt':'Layout auswählen'}</span></button>)}</div>
+    </section>
+    <section className="card"><CardHeader title="Deine Daten"/><p className="settings-copy">Deine Einträge liegen auf diesem Gerät im Browser-Speicher (IndexedDB). Erstelle regelmäßig ein Backup, um Datenverlust bei einem Geräte- oder Browserwechsel zu vermeiden.</p><div className="backup-actions"><button className="secondary-button" onClick={() => void onExport()}><ArrowDownToLine size={16}/> Backup exportieren</button><label className="secondary-button file-label">Backup importieren<input type="file" accept="application/json" onChange={e => void onImport(e.target.files?.[0])}/></label></div><p className="source-note">Deine Einträge werden lokal gespeichert und bei Anmeldung automatisch mit deinem E-Mail-Konto synchronisiert. Beim Wechsel des Kontos werden die Daten des jeweiligen Kontos geladen; lokale Werte eines anderen Kontos werden nicht übernommen.</p></section>
+  </div>;
 }
-function NumberSetting({ label, unit, value, onChange }: { label: string; unit: string; value: number; onChange: (v: number) => void }) { return <label className="number-setting"><span>{label}</span><div><input type="number" min="0" value={value} onChange={e => onChange(Number(e.target.value))}/><small>{unit}</small></div></label>; }
+function NumberSetting({ label, unit, value, onChange, disabled = false }: { label: string; unit: string; value: number; onChange: (v: number) => void; disabled?: boolean }) { return <label className="number-setting"><span>{label}</span><div><input type="number" min="0" value={value} disabled={disabled} onChange={e => onChange(Number(e.target.value))}/><small>{unit}</small></div></label>; }
 function FoodModal({ food, grams, setGrams, meal, setMeal, onCancel, onAdd }: { food: FoodProduct; grams: string; setGrams: (s: string) => void; meal: MealType; setMeal: (m: MealType) => void; onCancel: () => void; onAdd: () => void }) {
   const amount = Math.max(0, Number(grams) || 0) / 100;
   const qualityPercent = food.dataQuality === 'high' ? 95 : food.dataQuality === 'medium' ? 82 : 65;
