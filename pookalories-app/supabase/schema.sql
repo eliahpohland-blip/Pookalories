@@ -1,3 +1,19 @@
+-- Pookalories Cloud-Sync: ein Datensatz pro angemeldetem Supabase-Konto.
+-- Die user_id ist die stabile Konto-ID; die E-Mail-Adresse ist der Login-Name.
+create table if not exists public.user_data (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  payload jsonb not null,
+  schema_version integer not null default 2 check (schema_version in (1, 2)),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_data enable row level security;
+drop policy if exists "Users can manage own Pookalories data" on public.user_data;
+create policy "Users can manage own Pookalories data"
+  on public.user_data for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
 -- Pookalories Cloud-Sync-Grundlage (optional, noch nicht mit dem Frontend verbunden).
 -- Erst ausführen, wenn ein eigenes Supabase-Projekt angelegt wurde.
 create table if not exists public.profiles (

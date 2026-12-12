@@ -115,8 +115,18 @@ export interface DailyTotals {
   fatG: number;
 }
 
+export interface CommunityState {
+  coins: number;
+  xp: number;
+  ownedItems: string[];
+  equippedItem: string;
+  equippedItems?: Partial<Record<'head' | 'face' | 'outfit' | 'effect', string>>;
+  dailyScores: Record<string, number>;
+  actions: Record<string, string[]>;
+}
+
 export interface ExportPayload {
-  schemaVersion: 2;
+  schemaVersion: 3;
   exportedAt: string;
   profile: Profile;
   preferences: AppPreferences;
@@ -125,4 +135,73 @@ export interface ExportPayload {
   weightEntries: WeightEntry[];
   chatMessages: ChatMessage[];
   savedFoods: FoodProduct[];
+  trainingPreferences: TrainingPreferences;
+  trainingPlan: TrainingPlan | null;
+  workoutSessions: WorkoutSession[];
+  communityState?: CommunityState;
+  stepSummaries?: DailyStepSummary[];
+}
+
+
+export type TrainingGoal = 'fitness' | 'muscle' | 'strength' | 'endurance';
+export type TrainingExperience = 'beginner' | 'intermediate' | 'advanced';
+export type TrainingEquipment = 'bodyweight' | 'dumbbells' | 'gym';
+
+export interface TrainingPreferences {
+  id: 'local';
+  goal: TrainingGoal;
+  experience: TrainingExperience;
+  daysPerWeek: number;
+  sessionMinutes: number;
+  equipment: TrainingEquipment;
+  bodyWeightKg: number;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface PlannedExercise {
+  id: string;
+  activityId: string;
+  name: string;
+  sets: number;
+  reps: string;
+  restSeconds: number;
+}
+
+export interface PlannedWorkout {
+  id: string;
+  dayNumber: number;
+  title: string;
+  focus: string;
+  durationMinutes: number;
+  exercises: PlannedExercise[];
+}
+
+export interface TrainingPlan {
+  id: 'current';
+  generatedAt: string;
+  preferences: TrainingPreferences;
+  sessions: PlannedWorkout[];
+}
+
+export interface WorkoutSession {
+  id: string;
+  date: string;
+  planId?: string;
+  plannedWorkoutId?: string;
+  title: string;
+  focus: string;
+  durationMinutes: number;
+  met: number;
+  bodyWeightKg: number;
+  activeKcal: number;
+  completedAt: string;
+}
+
+export interface DailyStepSummary {
+  id: string;
+  date: string;
+  steps: number;
+  source: string;
+  updatedAt: string;
 }

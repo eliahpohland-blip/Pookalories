@@ -1,7 +1,7 @@
 {
   "name": "pookalories",
   "private": true,
-  "version": "0.7.3",
+  "version": "0.10.8",
   "type": "module",
   "scripts": {
     "dev": "concurrently \"vite\" \"npm:server:dev\"",
@@ -9,23 +9,32 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "server": "node server/index.js",
-    "test:meal-parser": "node --experimental-strip-types --test tests/mealEstimator.test.ts",
+    "test:meal-parser": "node --experimental-strip-types --test tests/mealEstimator.test.ts tests/exerciseCatalog.test.ts",
     "start": "node server/index.js",
     "android:add": "cap add android",
     "android:sync": "npm run build && cap sync android"
   },
   "dependencies": {
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/core": "^7.4.3",
+    "@supabase/supabase-js": "^2.49.1",
     "dexie": "^4.0.11",
+    "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "express-rate-limit": "^8.1.0",
     "lucide-react": "^0.468.0",
-    "openai": "^6.15.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "dotenv": "^16.4.7",
-    "@capacitor/core": "^7.4.3"
+    "@capgo/capacitor-health": "^7.0.0",
+    "three": "^0.170.0",
+    "@capacitor-community/speech-recognition": "^7.0.1",
+    "@capacitor-mlkit/barcode-scanning": "^7.1.0",
+    "barcode-detector": "^3.2.5",
+    "@capacitor/browser": "^7.0.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/cli": "^7.4.3",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
@@ -34,7 +43,7 @@
     "concurrently": "^9.1.2",
     "typescript": "~5.7.2",
     "vite": "^6.0.5",
-    "@capacitor/cli": "^7.4.3",
-    "@capacitor/android": "^7.4.3"
+    "@types/three": "^0.170.0",
+    "@capacitor/assets": "^4.0.0"
   }
 }

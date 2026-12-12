@@ -242,7 +242,7 @@ const FOOD_REFERENCES: FoodReference[] = [
 ];
 
 const STOP_WORDS = new Set((`
-  ich du er sie es wir ihr hatte habe hatten gegessen getrunken esse trinke heute gerade eben gab gabs war waren bin bist sind seid sowie
+  ich du er sie es wir ihr hatte habe hatten gegessen getrunken esse trinke heute gerade eben gab gabs war waren bin bist sind seid später spaeter sowie
   zum zur beim vom von mit und dazu noch plus etwas ein eine einen einem einer eines der die das den dem des
   auf in im an am aus für fuer als nach vor über ueber unter ohne dazu danach davor danach
   frisch frische frischer frisches natur normal bio light zero fettarm mager proteinreich
@@ -261,7 +261,7 @@ const STOP_WORDS = new Set((`
   vanille vanilla schoko schokogeschmack schokoladegeschmack erdbeergeschmack bananengeschmack geschmack aromatisiert
   abgetropft abgetropfte abgetropfter abgetropftes entwässert entwaessert ohne schale essbar
   ofenpfanne pfanne topf teller schale schälchen schaelchen gerieben geriebener
-  zum beispiel namens marke hausmarke original protein high highprotein belegt belegte belegter belegtes belegten belegen
+  zum beispiel namens marke hausmarke original high highprotein belegt belegte belegter belegtes belegten belegen
   arla ehrmann müller mueller milbona alpro oatly weihenstephan lidl aldi ja rewe
   rote roter roten rot grüne gruene grüner gruener grünen gruenen gelbe gelber gelben gelb
   weiße weisse weiß weiss schwarzer schwarze schwarzen schwarz braune brauner braunen braun
@@ -572,23 +572,49 @@ export function estimateMealFromText(input: string, customFoods: FoodProduct[] =
     });
   });
 
-  // Mask recognized food aliases and their attached quantities before finding unknown terms.
+  // Mask known foods and quantities. Keep adjacent unknown words together as product names.
   const remaining = text.split('');
   selected.forEach(candidate => {
     const start = Math.min(candidate.consumeStart, candidate.start);
     const end = Math.max(candidate.consumeEnd, candidate.end);
     for (let i = start; i < end; i++) remaining[i] = ' ';
   });
-  const unmatched = remaining.join('')
+
+  const phraseBoundaries = new Set([
+    'und', 'oder', 'sowie', 'plus', 'mit', 'ohne', 'danach', 'davor', 'anschließend',
+    'anschliessend', 'zusätzlich', 'zusaetzlich', 'außerdem', 'ausserdem', 'statt',
+    'anstatt', 'beziehungsweise', 'bzw',
+  ]);
+  const phrases: string[] = [];
+  const cleanedSegments = remaining.join('')
     .replace(/[0-9.,]+/g, ' ')
     .replace(/\b(?:kg|g|ml|l|el|tl|stk|x)\b/giu, ' ')
-    .replace(/[^\p{L}]+/gu, ' ')
-    .split(/\s+/)
-    .map(token => token.trim().toLocaleLowerCase('de-DE'))
-    .filter(token => token.length > 1 && !STOP_WORDS.has(token));
-  const uniqueUnmatched = [...new Set(unmatched)];
+    .split(/[.!?;,\n\r]+/g);
 
-  return summarizeMealEstimate(components, uniqueUnmatched);
+  for (const segment of cleanedSegments) {
+    const tokens = segment.match(/[\p{L}]+(?:[-'][\p{L}]+)*/gu) ?? [];
+    let phrase: string[] = [];
+    const flushPhrase = () => {
+      if (!phrase.length) return;
+      const value = phrase.join(' ').toLocaleLowerCase('de-DE').trim();
+      if (value && !phrases.includes(value)) phrases.push(value);
+      phrase = [];
+    };
+
+    for (const rawToken of tokens) {
+      const token = rawToken.toLocaleLowerCase('de-DE');
+      if (token.length < 2) continue;
+      if (phraseBoundaries.has(token)) {
+        flushPhrase();
+        continue;
+      }
+      if (STOP_WORDS.has(token)) continue;
+      phrase.push(token);
+    }
+    flushPhrase();
+  }
+
+  return summarizeMealEstimate(components, phrases);
 }
 
 
@@ -652,10 +678,15 @@ export function mergeAiMealEstimate(local: MealEstimate, ai: AiMealEstimateResul
   const unresolved = (Array.isArray(ai.unmatched) ? ai.unmatched : [])
     .map(item => String(item).trim()).filter(Boolean)
     .filter(item => !addedNames.some(name => name.includes(normalize(item)) || normalize(item).includes(name)));
-  const fallbackUnknown = local.unmatched.filter(item =>
-    !resolvedTerms.includes(normalize(item))
-    && !addedNames.some(name => name.includes(normalize(item)) || normalize(item).includes(name))
-    && !unresolved.some(name => normalize(name) === normalize(item))
-  );
+  const resolvedWords = new Set(resolvedTerms.flatMap(term => term.split(' ')));
+  const fallbackUnknown = local.unmatched.filter(item => {
+    const normalizedItem = normalize(item);
+    const words = normalizedItem.split(' ').filter(Boolean);
+    const fullyResolved = resolvedTerms.includes(normalizedItem)
+      || (words.length > 0 && words.every(word => resolvedWords.has(word)));
+    return !fullyResolved
+      && !addedNames.some(name => name.includes(normalizedItem) || normalizedItem.includes(name))
+      && !unresolved.some(name => normalize(name) === normalizedItem);
+  });
   return summarizeMealEstimate([...local.components, ...additions], [...new Set([...unresolved, ...fallbackUnknown])]);
 }

@@ -176,8 +176,7 @@ test('KI-Ergänzungen mit erweitertem Namen werden nicht doppelt gezählt', asyn
 test('KI kann lokale Tippfehler explizit auflösen, damit keine falschen unbekannten Wörter übrig bleiben', async () => {
   const { mergeAiMealEstimate } = await import('../src/lib/mealEstimator.ts');
   const local = estimateMealFromText('Nudeln mit hafer cusine und Garnelen');
-  assert.ok(local.unmatched.includes('hafer'));
-  assert.ok(local.unmatched.includes('cusine'));
+  assert.ok(local.unmatched.includes('hafer cusine'));
   const merged = mergeAiMealEstimate(local, {
     components: [{
       name: 'Hafer Cuisine', grams: 80, portionDescription: '80 ml Kochcreme',
@@ -188,4 +187,26 @@ test('KI kann lokale Tippfehler explizit auflösen, damit keine falschen unbekan
   });
   assert.ok(merged.components.some(component => component.foodName === 'Hafer Cuisine'));
   assert.deepEqual(merged.unmatched, []);
+});
+
+
+test('gruppiert unbekannte Produktnamen zu einer einzigen Produktsuche', () => {
+  const estimate = estimateMealFromText('Ich habe heute einen Kong Strong Energy Drink (500 ml) getrunken.');
+  assert.deepEqual(estimate.components, []);
+  assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
+});
+
+test('trennt verschiedene Produkte, behält aber mehrteilige Marken- und Produktnamen zusammen', () => {
+  const estimate = estimateMealFromText('2 Eier mit Toast und danach ein Kong Strong Energy Drink sowie ein Proteinriegel.');
+  assert.ok(estimate.components.some(component => component.foodName === 'Ei'));
+  assert.ok(estimate.components.some(component => component.foodName === 'Toastbrot'));
+  assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
+  assert.ok(estimate.components.some(component => component.foodName === 'Proteinriegel'));
+});
+
+test('erkennt bekannte Lebensmittel in ganzen Sätzen ohne KI und gruppiert nur unbekannte Produkte', () => {
+  const estimate = estimateMealFromText('Zum Frühstück hatte ich 200 g Skyr mit einer Banane. Später habe ich einen Kong Strong Energy Drink getrunken.');
+  assert.ok(estimate.components.some(component => component.foodName === 'Skyr natur'));
+  assert.ok(estimate.components.some(component => component.foodName === 'Banane'));
+  assert.deepEqual(estimate.unmatched, ['kong strong energy drink']);
 });
