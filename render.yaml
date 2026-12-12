@@ -3,6 +3,7 @@ services:
     name: pookie-store-api
     runtime: node
     plan: free
+    region: frankfurt
     rootDir: pookie-store-api
     buildCommand: npm install --omit=dev
     startCommand: npm start
@@ -22,19 +23,3 @@ services:
         value: https://pookalories.github.io,https://localhost,http://localhost:5173
       - key: STORE_RELEASE_BUCKET
         value: store-releases
-  - type: web
-    name: pookalories-backend
-    runtime: node
-    plan: free
-    buildCommand: npm install --include=dev && npm run build
-    startCommand: npm run start
-    healthCheckPath: /api/health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: CORS_ORIGIN
-        value: https://pookalories.github.io
-      - key: AI_REQUESTS_PER_MINUTE
-        value: "8"
-      - key: AI_CHAT_MAX_OUTPUT_TOKENS
-        value: "1400"
