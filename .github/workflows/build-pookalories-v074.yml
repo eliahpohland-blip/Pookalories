@@ -232,58 +232,15 @@ jobs:
         working-directory: pookalories-app/android
         run: ./gradlew assembleDebug
 
-      - name: Prepare built-in OTA bundle for the native app
-        working-directory: pookalories-app
-        run: |
-          set -euo pipefail
-          APP_VERSION="$(node -p "require('./package.json').version")"
-          npx --yes @capgo/cli@latest bundle zip de.pookalories.app --path ./dist --bundle "$APP_VERSION" --name "pookalories-$APP_VERSION" --json
-          BUNDLE_PATH="$(find . -maxdepth 3 -type f -name "pookalories-$APP_VERSION" -not -path "./node_modules/*" -print -quit)"
-          if [ -z "$BUNDLE_PATH" ]; then
-            echo "Capgo did not create the expected OTA archive." >&2
-            find . -maxdepth 3 -type f -name '*.zip' -not -path './node_modules/*' -print
-            exit 1
-          fi
-          mkdir -p /tmp/pookalories-ota
-          cp "$BUNDLE_PATH" "/tmp/pookalories-ota/pookalories-$APP_VERSION.zip"
-          echo "Prepared OTA bundle: $BUNDLE_PATH"
+      - name: Skip OTA bundle generation (Capgo removed)
+        run: echo 'Native app updates are delivered through normal APK releases.'
 
       - name: Build browser version for GitHub Pages
         working-directory: pookalories-app
         run: npm run build -- --base=/Pookalories/
 
-      - name: Add OTA bundle and update manifest to Pages
-        working-directory: pookalories-app
-        run: |
-          set -euo pipefail
-          APP_VERSION="$(node -p "require('./package.json').version")"
-          mkdir -p dist/ota
-          cp "/tmp/pookalories-ota/pookalories-$APP_VERSION.zip" "dist/ota/pookalories-$APP_VERSION.zip"
-          node --input-type=module - <<'NODE'
-          import fs from 'node:fs';
-          import pkg from './package.json' with { type: 'json' };
-          const base = 'https://pookalories.github.io/Pookalories/ota/';
-          const version = pkg.version;
-          const manifest = {
-            schemaVersion: 1,
-            generatedAt: new Date().toISOString(),
-            web: {
-              version,
-              url: base + 'pookalories-' + version + '.zip',
-              notes: 'Pookalories ' + version + ' – integrierter Live-Update-Unterbau.',
-              mandatory: false
-            },
-            android: {
-              version,
-              minVersion: null,
-              apkUrl: null,
-              mandatory: false,
-              notes: ''
-            }
-          };
-          fs.writeFileSync('dist/ota/latest.json', JSON.stringify(manifest, null, 2) + '\n');
-          console.log('Published OTA manifest for', version);
-          NODE
+      - name: Keep browser build free of OTA manifests
+        run: rm -rf dist/ota
 
       - name: Publish browser version
         uses: peaceiris/actions-gh-pages@v4
