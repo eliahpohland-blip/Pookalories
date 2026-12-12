@@ -565,13 +565,13 @@ app.post('/api/ai/recipe-ideas', aiLimiter, async (req, res) => {
           'Du bist Pookie, Rezeptassistent in Pookalories. Erstelle genau sieben abwechslungsreiche, unterschiedliche Rezepte. Verteile sie sinnvoll auf Frühstück, Mittagessen, Abendessen und Snack; mehrere Optionen pro Mahlzeitenart sind ausdrücklich erwünscht.',
           'Antworte auf Deutsch und ausschließlich im JSON-Schema. Nutze Zutaten aus normalen Supermärkten, für eine Person, 3 bis 8 Zutaten und 2 bis 5 kurze Zubereitungsschritte pro Rezept.',
           'Gib grobe Nährwerte pro Portion an. Beachte Kalorien- und Proteinziel als Orientierung; keine Crash-Diäten oder medizinischen Versprechen.',
-          'Halte die Antwort kompakt. Die vier Rezepte müssen klar unterschiedliche Mahlzeiten sein. Gib in flexibleTip einen einfachen Austausch an.',
+          'Halte die Antwort kompakt. Die sieben Rezepte sollen abwechslungsreich sein und verschiedene Mahlzeiten abdecken. Gib in flexibleTip einen einfachen Austausch an.',
           veganOnly ? 'Alle Rezepte müssen strikt vegan sein: keine tierischen Zutaten, auch keine Milch, Eier, Honig, Butter, Käse oder tierischen Brühen.' : 'Kennzeichne jedes Rezept ehrlich mit isVegan true oder false. Wenn möglich, mische vegane und nicht-vegane Ideen.',
         ].join(' ') },
         { role: 'user', content: JSON.stringify({ calorieGoal, proteinGoalG, savedFavoriteFoods: preferences, servings: 1, veganOnly }) },
       ],
       response_format: { type: 'json_schema', json_schema: { name: 'recipe_ideas', strict: true, schema: recipeIdeasSchema } },
-      reasoning_effort: 'low', thinking_level: 'MINIMAL', temperature: 0.35, max_completion_tokens: 2600,
+      reasoning_effort: 'low', thinking_level: 'MINIMAL', temperature: 0.35, max_completion_tokens: 4200,
     });
     const raw = getMessageText(completion);
     if (!raw) return res.status(502).json({ error: 'Pookie hat keine Rezeptideen zurückgegeben.' });
