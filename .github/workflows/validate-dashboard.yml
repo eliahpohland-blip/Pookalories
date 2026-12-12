@@ -1,4 +1,4 @@
-name: Validate dashboard feature branch
+name: Validate dashboard feature branch (rerun)
 on:
   push:
     branches: [feature/dashboard-layout-quests-calendar]
